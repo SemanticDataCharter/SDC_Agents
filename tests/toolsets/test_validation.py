@@ -217,9 +217,9 @@ async def test_settle_instance_writes_the_receipt(validation_config, output_dir)
     )
     assert seen["path"] == "/api/v1/vsl/settle"
     assert seen["auth"] == "Token test-token-secret"
-    assert seen["body"]["payload"] == xml.read_text(encoding="utf-8"), (
-        "bytes as on disk, untrimmed"
-    )
+    assert seen["body"]["payload"] == xml.read_text(
+        encoding="utf-8"
+    ), "bytes as on disk, untrimmed"
     assert seen["body"]["target_state"] == "released" and len(seen["body"]["parties"]) == 2
     assert "previous_receipt_id" not in seen["body"]
     assert result["settled"] is True
