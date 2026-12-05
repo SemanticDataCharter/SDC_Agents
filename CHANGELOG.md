@@ -14,6 +14,21 @@ aligned with SDC Generation 4.
 
 ---
 
+## [4.6.1] - 2026-12-05
+
+Settle accepts an Idempotency-Key header. Upgrading from 4.6.0 needs no changes. Release tags are
+signed from this release on.
+
+### Added
+- **`settle_instance`: Idempotency-Key.** Settle accepts an Idempotency-Key header; a repeated
+  request with the same key returns the first response. `settle_instance` takes an optional
+  `idempotency_key`, generates one per call when it is empty, and returns the key it used. Every
+  retry inside the call (a timeout, a dropped connection, a 5xx, a 409 while the first attempt is
+  still running, honouring `Retry-After`) resends the same key and the same request bytes. A settle
+  attempt waits up to 60 seconds.
+
+---
+
 ## [4.6.0] - 2026-11-15
 
 A minor release because three tools are deprecated and the documented purpose of the

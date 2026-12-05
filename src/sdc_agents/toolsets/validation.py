@@ -16,9 +16,11 @@ settlement endpoint (token auth). No datasource access.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -37,6 +39,49 @@ _DM_CT_ID = re.compile(r"dm-([a-z0-9]{24})")
 
 #: Credits per dollar (SDCStudio Terms of Service, section 6).
 _CREDITS_PER_USD = 1000
+
+#: Settle accepts an Idempotency-Key header; a repeated request with the same key
+#: returns the first response.
+_IDEMPOTENCY_HEADER = "Idempotency-Key"
+_IDEMPOTENCY_KEY_MAX = 255
+#: Retries after a timeout, a dropped connection or a 5xx, with the same key and the same bytes.
+_SETTLE_RETRIES = 3
+_BACKOFF_SECONDS = (1, 2, 4)
+_RETRY_AFTER_CAP = 30
+#: Seconds to wait for one settle attempt.
+_SETTLE_TIMEOUT = 60.0
+_sleep = asyncio.sleep
+
+
+def _check_idempotency_key(key: str) -> str:
+    """The key as the server reads it: trimmed, 1 to 255 printable ASCII characters."""
+    trimmed = key.strip()
+    if (
+        not trimmed
+        or len(trimmed) > _IDEMPOTENCY_KEY_MAX
+        or not all(" " <= c <= "~" for c in trimmed)
+    ):
+        raise ValueError(
+            f"idempotency_key must be 1 to {_IDEMPOTENCY_KEY_MAX} printable ASCII characters."
+        )
+    return trimmed
+
+
+def _retry_after(value: Optional[str], default: float) -> float:
+    try:
+        seconds = float(value) if value is not None else default
+    except ValueError:
+        seconds = default
+    return min(max(seconds, 0.0), _RETRY_AFTER_CAP)
+
+
+def _error_code(resp: httpx.Response) -> str:
+    """The server's error code, when the body is a JSON object that carries one."""
+    try:
+        data = resp.json()
+    except ValueError:
+        return ""
+    return data.get("code", "") if isinstance(data, dict) else ""
 
 
 class ValidationToolset(BaseToolset):
@@ -245,6 +290,7 @@ class ValidationToolset(BaseToolset):
         condition: dict,
         parties: list[str],
         previous_receipt_id: str = "",
+        idempotency_key: str = "",
     ) -> dict:
         """Settle one exchange on the Verifiable Settlement Layer.
 
@@ -264,10 +310,16 @@ class ValidationToolset(BaseToolset):
             parties: At least two key identifiers the parties control
                 (https:// or did:web:).
             previous_receipt_id: Optional id of the prior receipt in the chain.
+            idempotency_key: Optional, 1 to 255 printable ASCII characters.
+                Settle accepts an Idempotency-Key header; a repeated request
+                with the same key returns the first response. Supply your own
+                so a retry of this call can reuse it; generated when empty,
+                and returned in the result and in any error after the
+                retries run out.
 
         Returns:
-            Dict with settled, receipt_id, receipt_path, receipt, governance,
-            verification and charged (credits).
+            Dict with settled, idempotency_key, receipt_id, receipt_path,
+            receipt, governance, verification and charged (credits).
         """
         start = time.monotonic()
         if not self._config.sdcstudio.api_key:
@@ -275,6 +327,7 @@ class ValidationToolset(BaseToolset):
                 "Settlement needs an API key: set sdcstudio.api_key in your config."
             )
 
+        key = _check_idempotency_key(idempotency_key) if idempotency_key else str(uuid.uuid4())
         resolved_path = self._check_path(xml_path)
         payload = resolved_path.read_text(encoding="utf-8")
         body: dict = {
@@ -286,7 +339,7 @@ class ValidationToolset(BaseToolset):
         if previous_receipt_id:
             body["previous_receipt_id"] = previous_receipt_id
 
-        resp = await self._http.post("/api/v1/vsl/settle", json=body)
+        resp = await self._post_settle(body, key)
         if resp.status_code == 402:
             data = (
                 resp.json()
@@ -313,7 +366,15 @@ class ValidationToolset(BaseToolset):
                 detail = resp.json()
             except ValueError:
                 detail = {"error": resp.text}
-            raise ValueError(f"Settlement refused ({resp.status_code}): {json.dumps(detail)}")
+            raise ValueError(
+                f"Settlement refused ({resp.status_code}, idempotency_key {key}): "
+                f"{json.dumps(detail)}"
+            )
+        if resp.status_code >= 500:
+            raise ConnectionError(
+                f"The settlement endpoint answered {resp.status_code}. Call settle_instance "
+                f"again with idempotency_key {key!r} to get the first response."
+            )
         resp.raise_for_status()
 
         data = resp.json()
@@ -323,6 +384,7 @@ class ValidationToolset(BaseToolset):
         charged = data.get("charged", "")
         result = {
             "settled": True,
+            "idempotency_key": key,
             "receipt_id": receipt.get("receipt_id", receipt.get("id", "")),
             "receipt_path": str(receipt_path),
             "receipt": receipt,
@@ -339,11 +401,54 @@ class ValidationToolset(BaseToolset):
                 "target_state": target_state,
                 "parties": parties,
                 "previous_receipt_id": previous_receipt_id,
+                "idempotency_key": key,
             },
             outputs={k: v for k, v in result.items() if k != "receipt"},
             start_time=start,
         )
         return result
+
+    async def _post_settle(self, body: dict, key: str) -> httpx.Response:
+        """POST settle with ``key``, retrying with the same key and the same bytes.
+
+        A timeout, a dropped connection or a 5xx is retried after a backoff;
+        a 409 while the first attempt is still running is waited out
+        (``Retry-After``). A new key, or the body serialized again, would be a
+        different request to the server, so both are fixed before the first
+        attempt.
+        """
+        content = json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json", _IDEMPOTENCY_HEADER: key}
+        failures = 0
+        waited = 0.0
+        while True:
+            try:
+                resp = await self._http.post(
+                    "/api/v1/vsl/settle", content=content, headers=headers, timeout=_SETTLE_TIMEOUT
+                )
+            except httpx.TransportError as exc:
+                if failures < _SETTLE_RETRIES:
+                    await _sleep(_BACKOFF_SECONDS[failures])
+                    failures += 1
+                    continue
+                raise ConnectionError(
+                    f"Could not reach the settlement endpoint: {exc}. Call settle_instance "
+                    f"again with idempotency_key {key!r} to get the first response."
+                ) from exc
+            if resp.status_code == 409 and _error_code(resp) == "idempotency_in_progress":
+                pause = _retry_after(resp.headers.get("Retry-After"), 5)
+                if waited + pause <= _SETTLE_TIMEOUT:
+                    waited += pause
+                    await _sleep(pause)
+                    continue
+                return resp
+            if resp.status_code >= 500 and failures < _SETTLE_RETRIES:
+                await _sleep(
+                    _retry_after(resp.headers.get("Retry-After"), _BACKOFF_SECONDS[failures])
+                )
+                failures += 1
+                continue
+            return resp
 
     async def validate_batch(
         self,

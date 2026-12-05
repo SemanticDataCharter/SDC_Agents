@@ -318,3 +318,165 @@ async def test_the_production_storage_pointer_is_followed_without_the_api_key(
     assert seen[0][1] == "Token test-token-secret"
     assert seen[1][0].startswith("https://storage.example/") and seen[1][1] is None
     assert Path(result["schema"]["path"]).read_bytes() == SCHEMA.read_bytes()
+
+
+# --- Idempotency-Key on settle ---
+
+UUID4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+PARTIES = ["https://buyer.example/.well-known/vsl-key.json", "did:web:seller.example"]
+
+
+@pytest.fixture
+def slept(monkeypatch):
+    from sdc_agents.toolsets import validation
+
+    waits = []
+
+    async def record(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(validation, "_sleep", record)
+    return waits
+
+
+def _scripted(validation_config, steps):
+    """A toolset whose settle endpoint answers each POST with the next step.
+
+    Returns (toolset, seen).
+    """
+    seen = []
+    steps = list(steps)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append({"key": request.headers.get("idempotency-key"), "body": request.content})
+        step = steps.pop(0) if steps else httpx.Response(200, json=make_settle_response())
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    return ValidationToolset(config=validation_config, http_client=_transport(handler)), seen
+
+
+def _in_progress():
+    return httpx.Response(
+        409,
+        json={"error": "still running", "code": "idempotency_in_progress"},
+        headers={"Retry-After": "5"},
+    )
+
+
+async def test_settle_sends_a_key_and_returns_it(validation_config, output_dir, slept):
+    toolset, seen = _scripted(validation_config, [])
+    xml = _copy(VALID, output_dir, "k.xml")
+    first = await toolset.settle_instance(str(xml), "released", {}, PARTIES)
+    await toolset.settle_instance(str(xml), "released", {}, PARTIES)
+    assert UUID4.match(seen[0]["key"]) and first["idempotency_key"] == seen[0]["key"]
+    assert seen[0]["key"] != seen[1]["key"], "a new key for each call"
+
+
+async def test_settle_passes_a_callers_key_unchanged(validation_config, output_dir, slept):
+    toolset, seen = _scripted(validation_config, [])
+    xml = _copy(VALID, output_dir, "k.xml")
+    result = await toolset.settle_instance(
+        str(xml), "released", {}, PARTIES, idempotency_key="order-42/settle"
+    )
+    assert seen[0]["key"] == "order-42/settle" == result["idempotency_key"]
+
+
+@pytest.mark.parametrize("bad", ["   ", "x" * 256, "café", "tab\there"])
+async def test_settle_refuses_an_unusable_key_before_any_request(
+    validation_config, output_dir, slept, bad
+):
+    toolset, seen = _scripted(validation_config, [])
+    xml = _copy(VALID, output_dir, "k.xml")
+    with pytest.raises(ValueError, match="printable ASCII"):
+        await toolset.settle_instance(str(xml), "released", {}, PARTIES, idempotency_key=bad)
+    assert seen == []
+
+
+async def test_settle_retries_a_timeout_and_5xx_with_the_same_key_and_bytes(
+    validation_config, output_dir, slept
+):
+    toolset, seen = _scripted(
+        validation_config,
+        [
+            httpx.ReadTimeout("slow"),
+            httpx.Response(502, json={"error": "bad gateway"}),
+            httpx.ConnectError("reset"),
+        ],
+    )
+    xml = _copy(VALID, output_dir, "k.xml")
+    result = await toolset.settle_instance(str(xml), "released", {"on": "x"}, PARTIES)
+    assert result["settled"] is True
+    assert len(seen) == 4
+    assert len({s["key"] for s in seen}) == 1
+    assert len({s["body"] for s in seen}) == 1
+    assert slept == [1, 2, 4]
+
+
+async def test_settle_unreachable_names_the_key(validation_config, output_dir, slept):
+    toolset, _ = _scripted(validation_config, [httpx.ConnectError("down")] * 4)
+    xml = _copy(VALID, output_dir, "k.xml")
+    with pytest.raises(ConnectionError, match="k-unreachable"):
+        await toolset.settle_instance(
+            str(xml), "released", {}, PARTIES, idempotency_key="k-unreachable"
+        )
+
+
+async def test_settle_waits_out_409_in_progress(validation_config, output_dir, slept):
+    toolset, seen = _scripted(validation_config, [_in_progress(), _in_progress()])
+    xml = _copy(VALID, output_dir, "k.xml")
+    result = await toolset.settle_instance(str(xml), "released", {}, PARTIES)
+    assert result["settled"] is True
+    assert slept == [5.0, 5.0]
+    assert len({s["key"] for s in seen}) == 1
+
+
+async def test_settle_409_that_never_clears_is_refused_with_the_key(
+    validation_config, output_dir, slept
+):
+    toolset, _ = _scripted(validation_config, [_in_progress()] * 30)
+    xml = _copy(VALID, output_dir, "k.xml")
+    with pytest.raises(ValueError, match="idempotency_in_progress") as err:
+        await toolset.settle_instance(str(xml), "released", {}, PARTIES, idempotency_key="k-busy")
+    assert "k-busy" in str(err.value)
+    assert sum(slept) <= 60
+
+
+@pytest.mark.parametrize(
+    "status, code", [(422, "idempotency_key_reused"), (400, "idempotency_key_invalid")]
+)
+async def test_settle_surfaces_key_refusals_without_retrying(
+    validation_config, output_dir, slept, status, code
+):
+    toolset, seen = _scripted(
+        validation_config, [httpx.Response(status, json={"error": "no", "code": code})]
+    )
+    xml = _copy(VALID, output_dir, "k.xml")
+    with pytest.raises(ValueError, match=code):
+        await toolset.settle_instance(str(xml), "released", {}, PARTIES)
+    assert len(seen) == 1 and slept == []
+
+
+async def test_settle_replay_is_success(validation_config, output_dir, slept):
+    toolset, _ = _scripted(
+        validation_config,
+        [
+            httpx.Response(
+                200, json=make_settle_response(), headers={"Idempotent-Replayed": "true"}
+            )
+        ],
+    )
+    xml = _copy(VALID, output_dir, "k.xml")
+    result = await toolset.settle_instance(
+        str(xml), "released", {}, PARTIES, idempotency_key="k-1"
+    )
+    assert result["settled"] is True and result["idempotency_key"] == "k-1"
+
+
+async def test_settle_5xx_after_the_retries_names_the_key(validation_config, output_dir, slept):
+    toolset, seen = _scripted(validation_config, [httpx.Response(503, json={"error": "busy"})] * 4)
+    xml = _copy(VALID, output_dir, "k.xml")
+    with pytest.raises(ConnectionError, match="k-5xx"):
+        await toolset.settle_instance(str(xml), "released", {}, PARTIES, idempotency_key="k-5xx")
+    assert len(seen) == 4
