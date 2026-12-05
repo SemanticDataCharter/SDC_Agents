@@ -14,7 +14,10 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.6.1] - 2026-12-05
+
+Settle accepts an Idempotency-Key header. Upgrading from 4.6.0 needs no changes. Release tags are
+signed from this release on.
 
 ### Added
 - **`settle_instance`: Idempotency-Key.** Settle accepts an Idempotency-Key header; a repeated
