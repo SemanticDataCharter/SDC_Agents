@@ -12,7 +12,7 @@ jobs:
     env:
       RELEASE_KEY_FINGERPRINT: CE4B0D05B3609F85DFAE0EB1F1CB92D8CFA30F3B
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: The tag is signed by the release key
         run: |
@@ -31,9 +31,9 @@ jobs:
     needs: verify-tag
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Upgrade pip by hash (eMudhra/emSign CA compromise, October 2026)
@@ -41,12 +41,14 @@ jobs:
         run: python -m pip install "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
 
       - name: Build package
+        # Build tools and the hatchling backend come from a hash-pinned file; --no-isolation keeps the build
+        # from fetching an unpinned backend of its own.
         run: |
-          pip install --no-cache-dir build
-          python -m build
+          pip install --no-cache-dir --require-hashes -r .github/requirements/build.txt
+          python -m build --no-isolation
 
       - name: Upload dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist
           path: dist/
@@ -60,10 +62,10 @@ jobs:
 
     steps:
       - name: Download dist artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: dist/
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
