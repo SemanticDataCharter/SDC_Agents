@@ -435,8 +435,11 @@ Settle one exchange on the Verifiable Settlement Layer (`POST /api/v1/vsl/settle
 | `condition` | dict | Yes | — | Release condition; hashed into the receipt, never stored |
 | `parties` | list[str] | Yes | — | At least two key identifiers (`https://` or `did:web:`) |
 | `previous_receipt_id` | str | No | `""` | Prior receipt in the chain |
+| `idempotency_key` | str | No | generated | Sent as the `Idempotency-Key` header, 1 to 255 printable ASCII characters |
 
-**Returns:** `settled`, `receipt_id`, `receipt_path`, `receipt`, `governance`, `verification`, `charged_credits`. Raises `InsufficientFundsError` on HTTP 402.
+Settle accepts an Idempotency-Key header; a repeated request with the same key returns the first response. `settle_instance` sends one key per call and reuses it, with the same request bytes, on every retry after a timeout, a dropped connection or a 5xx, and while the server reports the first attempt still running. The key is returned in the result, and named in the error when the retries run out; call again with it and the same arguments to get the first response.
+
+**Returns:** `settled`, `idempotency_key`, `receipt_id`, `receipt_path`, `receipt`, `governance`, `verification`, `charged_credits`. Raises `InsufficientFundsError` on HTTP 402.
 
 ### `validate_batch`
 
