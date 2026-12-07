@@ -370,7 +370,7 @@ happened with 4.4.1 before this note existed.
 
 **KnowledgeToolset** (3 tools): `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` — local Chroma vector store
 
-**AssemblyToolset** (4 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `assemble_model` — catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model (synchronously when every component is reused, as a background task when some must be created)
+**AssemblyToolset** (5 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model (synchronously when every component is reused, as a background task when some must be created)
 
 **SemanticDiscoveryToolset** (1 tool, ADK-only): `vertex_ai_search`
 

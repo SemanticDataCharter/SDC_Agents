@@ -36,6 +36,8 @@ List available SDC4 schemas from the catalog.
 
 **Returns:** `list[dict]` — each with `ct_id`, `title`, `description`, `project_name`.
 
+Every `ct_id` passed to a catalog tool must be one plain identifier (letters, digits, `_` and `-`); anything else raises `ValueError` before any request is made.
+
 ### `catalog_get_schema`
 
 Get full schema details including components tree and artifact URLs. Results are cached by `ct_id`.
@@ -699,6 +701,12 @@ Select contextual components (audit, attestation, party) from the default librar
 }
 ```
 
+### `estimate_assembly`
+
+What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assemble/estimate/`. Nothing is built or charged. Takes the same parameters as `assemble_model` (`title`, `description`, `assembly_tree`, `contextual`).
+
+**Returns:** the server's estimate, with `estimate_id`, `total_credits` and the breakdown (`model_credits`, `mint_credits`, `publish_credits`, `total_usd`). Pass `estimate_id` and `total_credits` (as `expected_total_credits`) to `assemble_model`.
+
 ### `assemble_model`
 
 Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the entire request is rejected if any referenced component is invalid.
@@ -711,6 +719,10 @@ Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the en
 | `description` | str | Yes | — | Description of the data model |
 | `assembly_tree` | dict | Yes | — | Complete assembly tree with hierarchy and components |
 | `contextual` | dict | No | `null` | Contextual component refs (audit, attestation, party, ...) |
+| `estimate_id` | str | No | `""` | The `estimate_id` from `estimate_assembly`. The server refuses the build if the title or tree changed since (`stale_estimate`) |
+| `expected_total_credits` | int | No | `null` | The estimate's `total_credits`, the total the person saw. The server refuses a build that would cost more, before anything is funded (`cost_above_expected`; SDCStudio 4.30.9) |
+
+Call `estimate_assembly` first, show the person `total_credits`, and pass both values. Both are checked before the request: `estimate_id` is 12 lowercase hex characters, `expected_total_credits` a whole number of at least 0.
 
 The Assembly API **publishes** the model (decision D4 in [COMPONENT_ASSEMBLY_DESIGN.md](../dev/COMPONENT_ASSEMBLY_DESIGN.md)); it is not a draft. When every component is reused by `ct_id`, the call returns the published model (`mode: "sync"`). When some components must be created (mint refs), SDCStudio answers HTTP 202 and finishes in the background: the result is `{mode: "async", status: "processing", task_id, data_source_ct_id, estimated_cost, new_components}`.
 
