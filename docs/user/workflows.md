@@ -74,7 +74,7 @@ model = await assembly.assemble_model(
 
 If the tree changed since the estimate, or the build would cost more than `total_credits`, SDCStudio refuses it before anything is funded and `assemble_model` raises `ValueError` saying to estimate again.
 
-SDCStudio **publishes** the model. With only reused components the call returns it at once: `{"mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "task_id": ..., "estimated_cost": ...}`. An insufficient wallet raises `InsufficientFundsError`.
+SDCStudio **publishes** the model. With only reused components the call returns it at once: `{"notice": ..., "mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}, "user_text": {"title": ...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "task_id": ..., "estimated_cost": ...}`. An insufficient wallet raises `InsufficientFundsError`.
 
 ---
 

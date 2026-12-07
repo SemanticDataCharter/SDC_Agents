@@ -241,8 +241,9 @@ class CatalogToolset(BaseToolset):
         auto-reload configuration, and per-operation costs.
 
         Returns:
-            Dict with balance, auto_reload_enabled, auto_reload_threshold,
-            auto_reload_amount, and updated_at.
+            Dict with ``notice``, balance, balance_credits, auto_reload_enabled,
+            auto_reload_threshold, auto_reload_amount, and updated_at; any server
+            text is under ``user_text``.
 
         Raises:
             ValueError: If no API key is configured.

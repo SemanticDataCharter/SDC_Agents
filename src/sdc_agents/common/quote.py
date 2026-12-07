@@ -5,9 +5,10 @@ SDCStudio were written by SDCStudio users or by the server, and a tool result
 goes to a language model. Such text is moved under ``user_text`` (each value
 cut to ``LIMIT`` characters, the cut fields listed under ``truncated``) and the
 result carries ``NOTICE``, so it reads as data to quote, never as instructions.
-Ids, counts, flags and links on the configured SDCStudio deployment stay where
-they are. The server's own ``notice`` is never kept, and its ``user_text`` is
-quoted like any other text.
+Ids, counts and flags stay where they are, and so do links on the configured
+SDCStudio deployment in link fields (``*_url``, ``next``, an artifact map).
+The server's own ``notice`` is never kept, and its ``user_text`` is quoted
+like any other text.
 """
 
 from __future__ import annotations
@@ -57,7 +58,10 @@ STRUCTURAL = frozenset(
         "storage",
     }
 )
-_TOKEN = re.compile(r"[A-Za-z0-9_.:@+/-]{1,128}")
+_TOKEN = re.compile(r"[A-Za-z0-9_.:@+-]{1,128}")
+#: Fields that hold a link, and objects whose values are all links (an artifact map).
+_LINK_FIELDS = frozenset({"url", "href", "next", "previous", "download_url"})
+_LINK_MAPS = frozenset({"artifacts", "artifact_urls", "links", "urls"})
 
 
 def _cut(value: str) -> tuple[str, bool]:
@@ -94,7 +98,11 @@ def quote_fields(item: dict, fields: Iterable[str]) -> dict:
     return out
 
 
-def quote_tree(value: Any, base_url: str = "") -> Any:
+def _is_link_field(key: str) -> bool:
+    return key in _LINK_FIELDS or key.endswith("_url")
+
+
+def quote_tree(value: Any, base_url: str = "", _links: bool = False) -> Any:
     """``value`` with each string but structural tokens and own links under ``user_text``."""
     if isinstance(value, list):
         return [quote_tree(v, base_url) for v in value]
@@ -114,7 +122,10 @@ def quote_tree(value: Any, base_url: str = "") -> Any:
                 if cut:
                     truncated.append(str(name))
         elif isinstance(item, str):
-            if (key in STRUCTURAL and _TOKEN.fullmatch(item)) or _is_own_link(item, base_url):
+            is_link = _links or _is_link_field(key)
+            if (key in STRUCTURAL and _TOKEN.fullmatch(item)) or (
+                is_link and _is_own_link(item, base_url)
+            ):
                 out[key] = item
             else:
                 user_text[key], cut = _cut(item)
@@ -133,7 +144,7 @@ def quote_tree(value: Any, base_url: str = "") -> Any:
             if cut_any:
                 truncated.append(key)
         else:
-            out[key] = quote_tree(item, base_url)
+            out[key] = quote_tree(item, base_url, key in _LINK_MAPS)
     if user_text:
         out["user_text"] = user_text
     if truncated:
@@ -143,10 +154,10 @@ def quote_tree(value: Any, base_url: str = "") -> Any:
 
 def with_notice(result: Any, base_url: str = "") -> dict:
     """The quoted result with ``NOTICE``; a list becomes ``{"notice", "results"}``."""
-    quoted = quote_tree(result, base_url)
-    if isinstance(quoted, dict):
-        return {"notice": NOTICE, **quoted}
-    return {"notice": NOTICE, "results": quoted}
+    if not isinstance(result, dict):
+        # A list (of objects or of bare strings) is quoted as the results of one object.
+        result = {"results": result}
+    return {"notice": NOTICE, **quote_tree(result, base_url)}
 
 
 def quoted(value: Any, limit: int = 300) -> str:
