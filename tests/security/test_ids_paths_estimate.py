@@ -193,3 +193,14 @@ async def test_a_stale_estimate_is_refused(tmp_path):
         await toolset.assemble_model(
             title="T", description="D", assembly_tree=TREE, estimate_id="7f3a9c1e2b4d"
         )
+
+
+@pytest.mark.parametrize("bad", ["../../x", "a/b", "a>b", "x y"])
+async def test_bootstrap_triplestore_refuses_a_bad_ct_id_before_any_request(tmp_path, bad):
+    calls: list = []
+    config = _config(tmp_path)
+    config.destinations = {}
+    toolset = DistributionToolset(config=config, http_client=_recording_client(calls))
+    with pytest.raises(ValueError, match="Invalid ct_id"):
+        await toolset.bootstrap_triplestore(ct_id=bad)
+    assert calls == []

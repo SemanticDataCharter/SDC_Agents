@@ -36,7 +36,7 @@ List available SDC4 schemas from the catalog.
 
 **Returns:** `list[dict]` — each with `ct_id`, `title`, `description`, `project_name`.
 
-Every `ct_id` passed to a catalog tool must be one plain identifier (letters, digits, `_` and `-`); anything else raises `ValueError` before any request is made.
+Every `ct_id` passed to a catalog tool (or to `bootstrap_triplestore`) must be one plain identifier (letters, digits, `_` and `-`); anything else raises `ValueError` before any request is made.
 
 ### `catalog_get_schema`
 
