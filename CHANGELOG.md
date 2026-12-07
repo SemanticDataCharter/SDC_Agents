@@ -14,7 +14,14 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.7.0] - 2026-12-06
+
+Assembly can hold to the estimate the person saw; ids are checked before they go into a route or a
+file name; server text in tool results is quoted. Result shapes change: `catalog_list_schemas`
+returns `{"notice", "results"}`, and titles, labels and descriptions move under `user_text`. A
+caller that reads those fields from a result reads them there. The deprecated package tools
+(`inspect_package`, `distribute_package`, `distribute_batch`) remain; their removal is now planned
+for 4.8.0.
 
 ### Added
 - **`estimate_assembly`** (Assembly toolset): what assembling a model would cost, from SDCStudio's `assemble/estimate/`, with nothing built or charged.
