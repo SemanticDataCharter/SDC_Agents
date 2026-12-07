@@ -57,15 +57,24 @@ Matched columns become reuse refs (`{"ct_id": ...}`); unmatched columns become r
 
 ```python
 contextual = await assembly.select_contextual_components()
-model = await assembly.assemble_model(
+request = dict(
     title="Patient Lab Results",
     description="Lab results from the patient export",
     assembly_tree=proposal["hierarchy"],
     contextual=contextual["contextual"],
 )
+estimate = await assembly.estimate_assembly(**request)
+# Show the person estimate["total_credits"]; assemble only once they agree.
+model = await assembly.assemble_model(
+    **request,
+    estimate_id=estimate["estimate_id"],
+    expected_total_credits=estimate["total_credits"],
+)
 ```
 
-SDCStudio **publishes** the model. With only reused components the call returns it at once: `{"mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "task_id": ..., "estimated_cost": ...}`. An insufficient wallet raises `InsufficientFundsError`.
+If the tree changed since the estimate, or the build would cost more than `total_credits`, SDCStudio refuses it before anything is funded and `assemble_model` raises `ValueError` saying to estimate again.
+
+SDCStudio **publishes** the model. With only reused components the call returns it at once: `{"notice": ..., "mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}, "user_text": {"title": ...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "task_id": ..., "estimated_cost": ...}`. An insufficient wallet raises `InsufficientFundsError`.
 
 ---
 
@@ -162,7 +171,7 @@ Output dir  : ./output
 Audit path  : .sdc-cache/audit.jsonl
 
 Agents (9):
-  assembly         4 tools
+  assembly         5 tools
   catalog          7 tools
   distribution     5 tools
   generator        3 tools

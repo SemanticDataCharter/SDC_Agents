@@ -5,7 +5,7 @@ schema RDF into a Fuseki or GraphDB destination, and ``list_destinations``
 checks that configured destinations answer. All connectors use httpx — no
 driver-specific dependencies.
 
-Deprecated; removal planned for 4.7.0: ``inspect_package``,
+Deprecated; removal planned for 4.8.0: ``inspect_package``,
 ``distribute_package`` and ``distribute_batch``. They route artifact packages
 (``.pkg.zip``) that the validation service (VaaS) used to build; SDCStudio
 retired that service and 4.5.0 removed the code that called it, so nothing
@@ -28,14 +28,15 @@ from google.adk.tools import FunctionTool
 from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.audit import AuditLogger
-from sdc_agents.common.cache import CacheManager
+from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.ids import check_ct_id
 
-#: Tools kept for one minor version with a warning. Removal planned for 4.7.0.
+#: Tools kept for one minor version with a warning. Removal planned for 4.8.0.
 DEPRECATED_TOOLS = frozenset({"inspect_package", "distribute_package", "distribute_batch"})
 
 _DEPRECATION_NOTICE = (
-    "{tool} is deprecated and will be removed in sdc-agents 4.7.0. "
+    "{tool} is deprecated and will be removed in sdc-agents 4.8.0. "
     "It reads .pkg.zip artifact packages, which nothing produces since the "
     "validation service (VaaS) was retired. bootstrap_triplestore and "
     "list_destinations are unaffected."
@@ -189,12 +190,21 @@ class DistributionToolset(BaseToolset):
         content: bytes,
         create_directories: bool,
     ) -> dict:
-        """Write artifact content to a filesystem path."""
+        """Write artifact content to a filesystem path.
+
+        The ids and the file name come from the package's manifest, so each must be
+        one plain name, and the file must land inside the destination directory.
+        """
+        check_name(filename, "artifact filename")
+        if "{ct_id}" in path_pattern:
+            check_name(ct_id, "ct_id")
+        if "{instance_id}" in path_pattern:
+            check_name(instance_id, "instance_id")
         dest_str = path_pattern.replace("{ct_id}", ct_id).replace("{instance_id}", instance_id)
         dest_dir = Path(dest_str)
         if create_directories:
             dest_dir.mkdir(parents=True, exist_ok=True)
-        output_file = dest_dir / filename
+        output_file = check_inside(dest_dir / filename, dest_dir, "artifact file")
         output_file.write_bytes(content)
         return {"status": "delivered", "path": str(output_file)}
 
@@ -239,7 +249,7 @@ class DistributionToolset(BaseToolset):
     async def inspect_package(self, package_path: str) -> dict:
         """Deprecated: inspect a .pkg.zip artifact package without distributing it.
 
-        Deprecated; removal planned for 4.7.0: nothing produces
+        Deprecated; removal planned for 4.8.0: nothing produces
         .pkg.zip packages since the validation service was retired.
 
         Args:
@@ -352,7 +362,7 @@ class DistributionToolset(BaseToolset):
     async def distribute_package(self, package_path: str) -> dict:
         """Deprecated: distribute the artifacts of a .pkg.zip to their destinations.
 
-        Deprecated; removal planned for 4.7.0: nothing produces
+        Deprecated; removal planned for 4.8.0: nothing produces
         .pkg.zip packages since the validation service was retired.
 
         Args:
@@ -468,7 +478,7 @@ class DistributionToolset(BaseToolset):
     async def distribute_batch(self, package_dir: Optional[str] = None) -> dict:
         """Deprecated: distribute every .pkg.zip package in a directory.
 
-        Deprecated; removal planned for 4.7.0: nothing produces
+        Deprecated; removal planned for 4.8.0: nothing produces
         .pkg.zip packages since the validation service was retired.
 
         Args:
@@ -549,6 +559,9 @@ class DistributionToolset(BaseToolset):
             Dict with graphs_loaded list showing each graph's status.
         """
         start = time.monotonic()
+        if ct_id:
+            # It names a cache file and goes into a graph URI: one plain identifier only.
+            check_ct_id(ct_id)
 
         # Find triplestore destination
         ts_dest = None
@@ -629,7 +642,8 @@ class DistributionToolset(BaseToolset):
 
         # Load schema RDF if ct_id provided
         if ct_id:
-            schema_ttl = self._cache.root / "schemas" / f"dm-{ct_id}.ttl"
+            schema_dir = self._cache.root / "schemas"
+            schema_ttl = check_inside(schema_dir / f"dm-{ct_id}.ttl", schema_dir, "schema RDF")
             if schema_ttl.is_file():
                 graph_uri = f"urn:sdc4:schema:{ct_id}"
                 exists = await self._check_named_graph_exists(endpoint, auth, graph_uri)
