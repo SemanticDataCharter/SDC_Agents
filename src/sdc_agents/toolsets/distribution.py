@@ -30,6 +30,7 @@ from google.adk.tools.base_toolset import BaseToolset
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.ids import check_ct_id
 
 #: Tools kept for one minor version with a warning. Removal planned for 4.7.0.
 DEPRECATED_TOOLS = frozenset({"inspect_package", "distribute_package", "distribute_batch"})
@@ -558,6 +559,9 @@ class DistributionToolset(BaseToolset):
             Dict with graphs_loaded list showing each graph's status.
         """
         start = time.monotonic()
+        if ct_id:
+            # It names a cache file and goes into a graph URI: one plain identifier only.
+            check_ct_id(ct_id)
 
         # Find triplestore destination
         ts_dest = None
@@ -638,7 +642,8 @@ class DistributionToolset(BaseToolset):
 
         # Load schema RDF if ct_id provided
         if ct_id:
-            schema_ttl = self._cache.root / "schemas" / f"dm-{ct_id}.ttl"
+            schema_dir = self._cache.root / "schemas"
+            schema_ttl = check_inside(schema_dir / f"dm-{ct_id}.ttl", schema_dir, "schema RDF")
             if schema_ttl.is_file():
                 graph_uri = f"urn:sdc4:schema:{ct_id}"
                 exists = await self._check_named_graph_exists(endpoint, auth, graph_uri)

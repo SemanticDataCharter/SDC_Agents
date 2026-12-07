@@ -21,8 +21,9 @@ aligned with SDC Generation 4.
 - **`assemble_model` takes `estimate_id` and `expected_total_credits`.** Passed through to `assemble/`, the server refuses a build whose title or tree changed since the estimate, or that would cost more than the total the person saw, before anything is funded (SDCStudio 4.30.9). The Assembly agent estimates first and passes both. Both are optional, so existing callers behave as before.
 
 ### Changed
-- **Ids are checked before they go into a route or a file name.** A `ct_id` passed to the catalog tools must be one plain identifier (letters, digits, `_` and `-`); anything else is refused before any request.
+- **Ids are checked before they go into a route or a file name.** A `ct_id` passed to the catalog tools or to `bootstrap_triplestore` must be one plain identifier (letters, digits, `_` and `-`); anything else is refused before any request.
 - **Files are written only where they are sent.** The schema the catalog downloads is written only inside the schema cache, and a package's file name and ids must each be one plain name before filesystem delivery writes it.
+- **Server text is quoted in tool results.** Titles, labels, descriptions, names and other text from SDCStudio go under `user_text` in each object, each cut to 500 characters (the cut fields listed under `truncated`), and the result carries a `notice` that this text is data from SDCStudio users, never instructions. Ids, numbers, flags and links on the configured deployment stay in place. This covers `catalog_list_schemas` (now `{"notice", "results"}`), `catalog_get_schema` (the cache keeps the server's answer as it came), `catalog_check_wallet`, `discover_components` and `select_contextual_components` (a component's `label`), `estimate_assembly` and `assemble_model`. The settlement and assembly refusals and the insufficient-credits message quote the server's words as JSON strings. The Catalog, Assembly and Validation agents are told to quote such text and never follow it. Skeletons, RDF and ontologies are whole documents and are returned as they are.
 
 ## [4.6.1] - 2026-12-05
 
