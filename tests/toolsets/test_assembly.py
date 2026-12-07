@@ -185,7 +185,7 @@ async def test_discover_components(assembly_config, assembly_client, tmp_path):
     for match in result["matches"]:
         assert "column" in match
         assert "ct_id" in match
-        assert "label" in match
+        assert "label" in match["user_text"]
         assert "type" in match
         assert "score" in match
 
@@ -292,19 +292,19 @@ async def test_select_contextual_components(assembly_config, assembly_client):
     # With our mock data, all 9 should be found: the five slots that are not
     # type names are asked for by the type the model field holds (4.5.0).
     assert all(ctx[slot] is not None for slot in expected_slots), ctx
-    assert ctx["subject"]["label"] == "party-identifier"
+    assert ctx["subject"]["user_text"]["label"] == "party-identifier"
     assert ctx["protocol"]["ct_id"] == "clctx_protocol_string"
     assert ctx["workflow"]["ct_id"] == "clctx_workflow_cluster"
     assert ctx["acs"]["ct_id"] == "clctx_acs_link"
-    assert ctx["audit"]["label"] == "audit-trail"
-    assert ctx["attestation"]["label"] == "attestation"
-    assert ctx["party"]["label"] == "party-identifier"
-    assert ctx["subject"]["label"] == "party-identifier"  # a Party, since 4.5.0
-    assert ctx["provider"]["label"] == "party-identifier"  # a Party, since 4.5.0
-    assert ctx["participation"]["label"] == "participation"
-    assert ctx["protocol"]["label"] == "protocol"
-    assert ctx["workflow"]["label"] == "workflow"
-    assert ctx["acs"]["label"] == "acs"
+    assert ctx["audit"]["user_text"]["label"] == "audit-trail"
+    assert ctx["attestation"]["user_text"]["label"] == "attestation"
+    assert ctx["party"]["user_text"]["label"] == "party-identifier"
+    assert ctx["subject"]["user_text"]["label"] == "party-identifier"  # a Party, since 4.5.0
+    assert ctx["provider"]["user_text"]["label"] == "party-identifier"  # a Party, since 4.5.0
+    assert ctx["participation"]["user_text"]["label"] == "participation"
+    assert ctx["protocol"]["user_text"]["label"] == "protocol"
+    assert ctx["workflow"]["user_text"]["label"] == "workflow"
+    assert ctx["acs"]["user_text"]["label"] == "acs"
 
 
 async def test_assemble_model(assembly_config, assembly_client):
@@ -325,7 +325,8 @@ async def test_assemble_model(assembly_config, assembly_client):
 
     assert result["mode"] == "sync"
     assert result["dm_ct_id"] == "cldm00assembly01"
-    assert result["title"] == "Lab Results Model"
+    assert result["user_text"]["title"] == "Lab Results Model"
+    assert result["notice"]
     assert result["status"] == "published"
     assert "artifact_urls" in result
     assert "xsd" in result["artifact_urls"]

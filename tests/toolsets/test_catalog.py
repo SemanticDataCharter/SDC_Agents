@@ -69,14 +69,15 @@ def catalog_toolset(catalog_config: SDCAgentsConfig) -> CatalogToolset:
 async def test_list_schemas(catalog_toolset: CatalogToolset):
     """list_schemas returns schema summaries."""
     result = await catalog_toolset.catalog_list_schemas()
-    assert len(result) == 2
-    assert result[0]["ct_id"] == "clxyz123abc"
+    assert result["notice"]
+    assert len(result["results"]) == 2
+    assert result["results"][0]["ct_id"] == "clxyz123abc"
 
 
 async def test_get_schema(catalog_toolset: CatalogToolset):
     """get_schema returns full detail and caches it."""
     result = await catalog_toolset.catalog_get_schema("clxyz123abc")
-    assert result["title"] == "Lab Results"
+    assert result["user_text"]["title"] == "Lab Results"
     assert len(result["components"]) == 1
 
     # Second call should hit cache
