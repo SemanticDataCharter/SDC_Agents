@@ -28,7 +28,7 @@ from google.adk.tools import FunctionTool
 from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.audit import AuditLogger
-from sdc_agents.common.cache import CacheManager
+from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
 
 #: Tools kept for one minor version with a warning. Removal planned for 4.7.0.
@@ -189,12 +189,21 @@ class DistributionToolset(BaseToolset):
         content: bytes,
         create_directories: bool,
     ) -> dict:
-        """Write artifact content to a filesystem path."""
+        """Write artifact content to a filesystem path.
+
+        The ids and the file name come from the package's manifest, so each must be
+        one plain name, and the file must land inside the destination directory.
+        """
+        check_name(filename, "artifact filename")
+        if "{ct_id}" in path_pattern:
+            check_name(ct_id, "ct_id")
+        if "{instance_id}" in path_pattern:
+            check_name(instance_id, "instance_id")
         dest_str = path_pattern.replace("{ct_id}", ct_id).replace("{instance_id}", instance_id)
         dest_dir = Path(dest_str)
         if create_directories:
             dest_dir.mkdir(parents=True, exist_ok=True)
-        output_file = dest_dir / filename
+        output_file = check_inside(dest_dir / filename, dest_dir, "artifact file")
         output_file.write_bytes(content)
         return {"status": "delivered", "path": str(output_file)}
 

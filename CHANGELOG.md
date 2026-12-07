@@ -14,6 +14,16 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+### Added
+- **`estimate_assembly`** (Assembly toolset): what assembling a model would cost, from SDCStudio's `assemble/estimate/`, with nothing built or charged.
+- **`assemble_model` takes `estimate_id` and `expected_total_credits`.** Passed through to `assemble/`, the server refuses a build whose title or tree changed since the estimate, or that would cost more than the total the person saw, before anything is funded (SDCStudio 4.30.9). The Assembly agent estimates first and passes both. Both are optional, so existing callers behave as before.
+
+### Changed
+- **Ids are checked before they go into a route or a file name.** A `ct_id` passed to the catalog tools must be one plain identifier (letters, digits, `_` and `-`); anything else is refused before any request.
+- **Files are written only where they are sent.** The schema the catalog downloads is written only inside the schema cache, and a package's file name and ids must each be one plain name before filesystem delivery writes it.
+
 ## [4.6.1] - 2026-12-05
 
 Settle accepts an Idempotency-Key header. Upgrading from 4.6.0 needs no changes. Release tags are

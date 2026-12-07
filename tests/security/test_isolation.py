@@ -169,6 +169,7 @@ async def test_assembly_only_exposes_assembly_tools(security_config):
         "discover_components",
         "propose_cluster_hierarchy",
         "select_contextual_components",
+        "estimate_assembly",
         "assemble_model",
     }
     # No other toolset tools
@@ -320,7 +321,7 @@ async def test_no_tool_name_overlap():
         all_toolsets["semantic_discovery"] = {t.name for t in await sem_disc.get_tools()}
 
     # Verify expected counts (4+7+5+3+6+3+3+1+3 = 35 total)
-    assert len(all_toolsets["assembly"]) == 4
+    assert len(all_toolsets["assembly"]) == 5
     assert len(all_toolsets["catalog"]) == 7
     assert len(all_toolsets["distribution"]) == 5
     assert len(all_toolsets["generator"]) == 3

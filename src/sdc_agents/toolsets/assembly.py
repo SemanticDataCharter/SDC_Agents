@@ -84,6 +84,10 @@ CONTEXTUAL_SLOT_TYPES: dict[str, str] = {
 }
 
 
+#: The id estimate_assembly returns: the first 12 hex characters of a SHA-256.
+_ESTIMATE_ID = re.compile(r"[0-9a-f]{12}")
+
+
 class AssemblyToolset(BaseToolset):
     """Toolset for component discovery and data model assembly."""
 
@@ -135,6 +139,7 @@ class AssemblyToolset(BaseToolset):
             FunctionTool(self.discover_components),
             FunctionTool(self.propose_cluster_hierarchy),
             FunctionTool(self.select_contextual_components),
+            FunctionTool(self.estimate_assembly),
             FunctionTool(self.assemble_model),
         ]
 
@@ -742,12 +747,76 @@ class AssemblyToolset(BaseToolset):
         )
         return result
 
+    @staticmethod
+    def _assembly_payload(
+        title: str, description: str, assembly_tree: dict, contextual: Optional[dict]
+    ) -> dict:
+        """The body assemble/ and assemble/estimate/ both take, after checking the tree's shape."""
+        if not isinstance(assembly_tree, dict):
+            raise ValueError("assembly_tree must be a dict")
+        if "label" not in assembly_tree:
+            raise ValueError("assembly_tree must have a 'label' key")
+        if "components" not in assembly_tree and "clusters" not in assembly_tree:
+            raise ValueError("assembly_tree must have 'components' and/or 'clusters'")
+        payload: dict = {"title": title, "description": description, "data": assembly_tree}
+        if contextual:
+            payload["contextual"] = contextual
+        return payload
+
+    async def estimate_assembly(
+        self,
+        title: str,
+        description: str,
+        assembly_tree: dict,
+        contextual: Optional[dict] = None,
+    ) -> dict:
+        """Estimate what assembling a data model would cost, without building or charging anything.
+
+        Takes exactly what ``assemble_model`` takes. Show the person ``total_credits``
+        before assembling, then call ``assemble_model`` with the same title, tree and
+        contextual components, passing this result's ``estimate_id`` and
+        ``total_credits`` (as ``expected_total_credits``): the server then refuses a
+        build that changed since the estimate or would cost more than the person saw.
+
+        Args:
+            title: Title for the new data model.
+            description: Description of the data model.
+            assembly_tree: The assembly tree ``assemble_model`` would send.
+            contextual: Optional contextual component references.
+
+        Returns:
+            Dict with ``estimate_id``, ``total_credits`` and the cost breakdown
+            (``model_credits``, ``mint_credits``, ``publish_credits``, ``total_usd``)
+            as the server reports them.
+        """
+        start_time = time.monotonic()
+        payload = self._assembly_payload(title, description, assembly_tree, contextual)
+        resp = await self._http.post(
+            f"{self._base_url}/api/v1/dmgen/assemble/estimate/", json=payload
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not isinstance(data, dict) or not isinstance(data.get("total_credits"), int):
+            raise ValueError(
+                "The estimate answer has no total_credits; the estimate cannot be used."
+            )
+        self._audit.log(
+            agent="assembly",
+            tool="estimate_assembly",
+            inputs={"title": title},
+            outputs={k: data.get(k) for k in ("estimate_id", "total_credits")},
+            start_time=start_time,
+        )
+        return data
+
     async def assemble_model(
         self,
         title: str,
         description: str,
         assembly_tree: dict,
         contextual: Optional[dict] = None,
+        estimate_id: str = "",
+        expected_total_credits: Optional[int] = None,
     ) -> dict:
         """Assemble a data model by calling the SDCStudio Assembly API.
 
@@ -765,6 +834,11 @@ class AssemblyToolset(BaseToolset):
                 refs (``{"label": "...", "data_type": "..."}``).
             contextual: Optional contextual component references (audit,
                 attestation, party, etc.). Each value is a component ref dict.
+            estimate_id: The ``estimate_id`` from ``estimate_assembly`` for this
+                title and tree. The server refuses the build if they changed.
+            expected_total_credits: The estimate's ``total_credits``, the total the
+                person saw. The server refuses a build that would cost more, before
+                anything is funded. Call ``estimate_assembly`` first and pass both.
 
         Returns:
             Dict with assembly result. Shape depends on response mode:
@@ -780,33 +854,52 @@ class AssemblyToolset(BaseToolset):
         """
         start_time = time.monotonic()
 
-        # Validate assembly tree structure
-        if not isinstance(assembly_tree, dict):
-            raise ValueError("assembly_tree must be a dict")
-        if "label" not in assembly_tree:
-            raise ValueError("assembly_tree must have a 'label' key")
-        if "components" not in assembly_tree and "clusters" not in assembly_tree:
-            raise ValueError("assembly_tree must have 'components' and/or 'clusters'")
+        payload = self._assembly_payload(title, description, assembly_tree, contextual)
+        if estimate_id:
+            if not isinstance(estimate_id, str) or not _ESTIMATE_ID.fullmatch(estimate_id):
+                raise ValueError(
+                    "estimate_id must be the 12-character id estimate_assembly returned."
+                )
+            payload["estimate_id"] = estimate_id
+        if expected_total_credits is not None:
+            if (
+                isinstance(expected_total_credits, bool)
+                or not isinstance(expected_total_credits, int)
+                or expected_total_credits < 0
+            ):
+                raise ValueError(
+                    "expected_total_credits must be the estimate's total_credits, a whole number."
+                )
+            payload["expected_total_credits"] = expected_total_credits
 
         url = f"{self._base_url}/api/v1/dmgen/assemble/"
-        payload: dict = {
-            "title": title,
-            "description": description,
-            "data": assembly_tree,
-        }
-        if contextual:
-            payload["contextual"] = contextual
 
         resp = await self._http.post(url, json=payload)
         self._check_402(resp)
         if resp.status_code == 409:
-            # A retired component in the tree (SDCStudio 4.14+): the server names
-            # it; pass allow_retired only when the caller means it.
             detail = (
                 resp.json()
                 if resp.headers.get("content-type", "").startswith("application/json")
                 else {}
             )
+            if not isinstance(detail, dict):
+                detail = {}
+            error_type = detail.get("error_type")
+            if error_type == "cost_above_expected":
+                total = detail.get("total_credits")
+                raise ValueError(
+                    "Assembly refused before anything was funded: it would cost "
+                    f"{total if isinstance(total, int) else 'more'} credits, more than the "
+                    f"{expected_total_credits} the person saw. "
+                    "Estimate again and show the new total."
+                )
+            if error_type == "stale_estimate":
+                raise ValueError(
+                    "Assembly refused: the title or tree changed since the estimate. "
+                    "Estimate again and show the new total."
+                )
+            # A retired component in the tree (SDCStudio 4.14+): the server names
+            # it; pass allow_retired only when the caller means it.
             raise ValueError(
                 f"Assembly refused: {detail.get('error', resp.text)} "
                 "(a retired component; choose its successor, or pass allow_retired)"
