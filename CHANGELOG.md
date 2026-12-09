@@ -14,6 +14,13 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- The generator escapes every source value it puts into an instance, so `&`, `<`, `>` and quotes stay text in
+  element content and attribute values. `generate_instance` and `generate_preview` parse the instance before
+  returning or writing it, and refuse one that is not well-formed; no file is written then.
+
 ## [4.7.0] - 2026-12-06
 
 Assembly can hold to the estimate the person saw; ids are checked before they go into a route or a

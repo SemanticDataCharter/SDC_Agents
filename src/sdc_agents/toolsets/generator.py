@@ -12,6 +12,8 @@ import json
 import time
 from pathlib import Path
 from typing import Optional
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape
 
 from google.adk.tools import FunctionTool
 from google.adk.tools.base_toolset import BaseToolset
@@ -19,6 +21,10 @@ from google.adk.tools.base_toolset import BaseToolset
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
+
+
+# Quotes are escaped too, so a value stays text inside an attribute.
+_ATTRIBUTE_QUOTES = {'"': "&quot;", "'": "&apos;"}
 
 
 class GeneratorToolset(BaseToolset):
@@ -164,7 +170,9 @@ class GeneratorToolset(BaseToolset):
             value = record.get(col_name)
 
             if value is not None and str(value).strip():
-                xml_str = xml_str.replace(placeholder, str(value))
+                # A source value is text, never markup: escape it for element
+                # content and for attribute values.
+                xml_str = xml_str.replace(placeholder, escape(str(value), _ATTRIBUTE_QUOTES))
             elif field.get("required", False):
                 errors.append(
                     {
@@ -191,6 +199,14 @@ class GeneratorToolset(BaseToolset):
                     xml_str = self._remove_placeholder_element(xml_str, placeholder)
 
         return xml_str, errors
+
+    @staticmethod
+    def _check_well_formed(xml_str: str) -> None:
+        """Refuse an instance that does not parse, before it is returned or written."""
+        try:
+            ElementTree.fromstring(xml_str)
+        except ElementTree.ParseError as exc:
+            raise ValueError(f"Generated instance is not well-formed XML: {exc}") from exc
 
     def _remove_placeholder_element(self, xml_str: str, placeholder: str) -> str:
         """Remove an XML element that still contains an unfilled placeholder."""
@@ -236,9 +252,7 @@ class GeneratorToolset(BaseToolset):
 
         xml_str, errors = self._substitute(skeleton_xml, field_mapping, mapping_config, record)
 
-        if errors:
-            # Still write the file but report errors
-            pass
+        self._check_well_formed(xml_str)
 
         # Write output
         idx = int(row_index) if row_index is not None else 0
@@ -346,6 +360,7 @@ class GeneratorToolset(BaseToolset):
         record = self._fetch_record(ds_name, row_index)
 
         xml_str, errors = self._substitute(skeleton_xml, field_mapping, mapping_config, record)
+        self._check_well_formed(xml_str)
 
         result = {
             "xml": xml_str,
