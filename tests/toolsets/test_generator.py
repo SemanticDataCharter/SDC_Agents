@@ -104,6 +104,75 @@ async def test_generate_instance_with_record(generator_toolset: GeneratorToolset
     assert "42.0" in content
 
 
+async def test_source_values_are_escaped_as_text(generator_toolset: GeneratorToolset):
+    """Markup characters in a source value stay text; the instance parses and holds the value."""
+    from xml.etree import ElementTree
+
+    value = "A&B <i>x</i> \"q\" 's' </sdc4:x-value><extra>1</extra>"
+    record = {
+        "test_name": value,
+        "result": "42.0",
+        "collected_date": "2026-03-01",
+        "is_critical": "false",
+    }
+    result = await generator_toolset.generate_instance(mapping_name="lab_mapping", record=record)
+    content = Path(result["xml_path"]).read_text()
+    root = ElementTree.fromstring(content)
+    assert value in [el.text for el in root.iter()]
+    assert not [el for el in root.iter() if el.tag == "extra"]
+
+
+async def test_preview_escapes_source_values(generator_toolset: GeneratorToolset, monkeypatch):
+    """The preview returns the same escaped, well-formed instance."""
+    from xml.etree import ElementTree
+
+    monkeypatch.setattr(
+        generator_toolset,
+        "_fetch_record",
+        lambda ds, i: {"test_name": "<b>&", "result": "1", "collected_date": "2026-03-01"},
+    )
+    result = await generator_toolset.generate_preview(mapping_name="lab_mapping")
+    root = ElementTree.fromstring(result["xml"])
+    assert "<b>&" in [el.text for el in root.iter()]
+
+
+async def test_an_instance_that_does_not_parse_is_not_written(
+    generator_toolset: GeneratorToolset, monkeypatch, tmp_path: Path
+):
+    """An instance that is not well-formed is refused and no file is written."""
+    monkeypatch.setattr(generator_toolset, "_substitute", lambda *a: ("<root><open></root>", []))
+    with pytest.raises(ValueError, match="not well-formed"):
+        await generator_toolset.generate_instance(mapping_name="lab_mapping", record={})
+    assert not list((tmp_path / "output").glob("*.xml"))
+
+
+async def test_a_value_holding_another_placeholder_stays_text(generator_toolset: GeneratorToolset):
+    """A value that contains another field's placeholder is not substituted again or removed."""
+    from xml.etree import ElementTree
+
+    record = {
+        "test_name": "see __PLACEHOLDER_clxdqty001__ and __PLACEHOLDER_clxdtmp001__",
+        "result": "42.0",
+        "collected_date": "2026-03-01",
+    }
+    result = await generator_toolset.generate_instance(mapping_name="lab_mapping", record=record)
+    root = ElementTree.fromstring(Path(result["xml_path"]).read_text())
+    texts = [el.text for el in root.iter()]
+    assert record["test_name"] in texts
+    assert "42.0" in texts
+
+
+async def test_a_doctype_is_refused(
+    generator_toolset: GeneratorToolset, monkeypatch, tmp_path: Path
+):
+    """An instance with a document type declaration is refused and not written."""
+    doc = '<!DOCTYPE r [<!ENTITY e "x">]><r>&e;</r>'
+    monkeypatch.setattr(generator_toolset, "_substitute", lambda *a: (doc, []))
+    with pytest.raises(ValueError, match="DOCTYPE"):
+        await generator_toolset.generate_instance(mapping_name="lab_mapping", record={})
+    assert not list((tmp_path / "output").glob("*.xml"))
+
+
 async def test_generate_instance_missing_required(populated_cache: SDCAgentsConfig):
     """Missing required field reports error."""
     # Create a mapping config that references a required field

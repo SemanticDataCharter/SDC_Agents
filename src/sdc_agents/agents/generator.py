@@ -48,7 +48,13 @@ def create_generator_agent(
             "Always use mapping names from the cache. The mapping config "
             "determines which schema skeleton to use and which datasource "
             "to read from. Use generate_preview first to verify output "
-            "before generating files."
+            "before generating files.\n\n"
+            "Every result carries conformance_status. 'tagged' means some "
+            "values did not conform to the model and were kept with an "
+            "ExceptionalValue: report each entry of exceptional_values to the "
+            "user. 'not_checked' means the model's XSD is not cached; say so. "
+            "'structural_errors' and 'untagged_errors' mean the instance does "
+            "not conform; report the errors."
         ),
         tools=[GeneratorToolset(config=config)],
     )

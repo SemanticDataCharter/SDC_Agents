@@ -14,6 +14,37 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+## [4.8.0] - 2026-12-09
+
+The generator escapes source values, substitutes in one pass, and tags values that do not conform to the model with an
+Exceptional Value. The deprecated package tools (`inspect_package`, `distribute_package`, `distribute_batch`) are kept
+one more minor version; their removal is now planned for 4.9.0.
+
+### Added
+- The generator checks each instance against the model's cached XSD (`schemas/dm-<ct_id>.xsd`, as
+  `catalog_download_schema_xsd` leaves it), offline; it never fetches the schema. A value that does not conform to
+  the model is kept and tagged with an ExceptionalValue, as `sdcvalidator`'s recover mode does (at most one per
+  component), and the instance is written with the record's own namespace prefixes. `generate_instance`,
+  `generate_preview` and `generate_batch` report `conformance_status` (`valid`, `tagged`, `untagged_errors`,
+  `structural_errors`, `not_checked`), `exceptional_values` (path, code, name, reason, inserted),
+  `exceptional_values_count` and the `conformance` report; batch adds counts per status and the tagged rows. With no
+  cached XSD the status is `not_checked` and the result says how to get the schema. The audit log records the status,
+  the count and each tagged value's path and code at every level; the reason only at `verbose`, because it can quote
+  the source value.
+
+### Changed
+- `sdcvalidator>=4.7.0` (was `>=4.5.3`), for `recover()`.
+
+### Fixed
+- The generator escapes every source value it puts into an instance, so `&`, `<`, `>` and quotes stay text in
+  element content and attribute values. `generate_instance` and `generate_preview` parse the instance before
+  returning or writing it, and refuse one that is not well-formed or carries a DOCTYPE; no file is written then.
+- Values are substituted in one pass over the skeleton's placeholders, so a value that contains placeholder text
+  stays text: it is not substituted again, and the removal of unfilled optional elements never acts on it. A
+  required field that is mapped but empty now reports one error instead of two.
+
 ## [4.7.0] - 2026-12-06
 
 Assembly can hold to the estimate the person saw; ids are checked before they go into a route or a

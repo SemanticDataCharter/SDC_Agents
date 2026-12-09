@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sdc-agents"
-version = "4.7.0"
+version = "4.8.0"
 description = "Purpose-scoped ADK agents for SDC4 data operations"
 readme = "README.md"
 license = "Apache-2.0"
@@ -36,7 +36,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2",   # the introspect toolset uses the asyncio extension (needs greenlet)
     "motor>=3.6",
     "jsonpath-ng>=1.6",
-    "sdcvalidator>=4.5.3",      # local validation (Validation toolset, 4.5.0)
+    "sdcvalidator>=4.7.0",      # local validation; recover() for the Generator's Exceptional Values
     # Security floors for packages pulled in by the dependencies above
     # (pip-audit, 2026-11-15). Each is the lowest release fixing every advisory listed.
     "pymongo>=4.18.3",          # via motor: PYSEC-2026-4294..4297, CVE-2026-106435

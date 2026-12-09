@@ -329,6 +329,34 @@ happened with 4.4.1 before this note existed.
 
 ---
 
+## Generated values and Exceptional Values
+
+The Generator inserts each source value as text (XML-escaped) and parses every
+instance before it is returned or written; an instance that does not parse, or
+that carries a DOCTYPE, is refused and nothing is written.
+
+When the model's XSD is in the cache (`.sdc-cache/schemas/dm-<ct_id>.xsd`, where
+`catalog_download_schema_xsd` puts it), each generated instance is validated
+with `sdcvalidator`. A value that does not conform to the model is **kept** and
+tagged with an ExceptionalValue (ISO 21090 null flavor, for example `INV`
+Invalid) beside it, as `sdcvalidator`'s recover mode does: at most one per
+component, and a component that already carries one is left as it is.
+
+Nothing is silent. `generate_instance` and `generate_preview` return:
+
+- `conformance_status`: `valid`, `tagged` (every error is covered by an
+  ExceptionalValue), `untagged_errors`, `structural_errors` (the shape is wrong,
+  so there is no value to tag; reported with the errors), or `not_checked` (no
+  cached XSD; the result says how to get one);
+- `exceptional_values`: one entry per tagged value, with `path`, `code`, `name`,
+  `reason` and `inserted`, and `exceptional_values_count`;
+- `conformance`: the full report, including any errors left uncovered.
+
+`generate_batch` reports the rows per status, every tagged row and the total.
+The audit log records the status, the count and each tagged value's path and
+code at every log level; the reason, which can quote the source value, only at
+`verbose`. The Generator stays offline: it never fetches the schema itself.
+
 ## Documentation
 
 - **[User Documentation](docs/user/index.md)** — configuration, tool reference, MCP integration, workflow guides
@@ -362,11 +390,11 @@ happened with 4.4.1 before this note existed.
 
 **MappingToolset** (3 tools): `mapping_suggest` (type compatibility + name similarity), `mapping_confirm`, `mapping_list`
 
-**GeneratorToolset** (3 tools): `generate_instance`, `generate_batch`, `generate_preview` — sample records for testing a model: skeleton-based XML generation with placeholder substitution and optional element pruning. Reads CSV or JSON files only (or a record passed in directly), and re-reads the whole file for each row
+**GeneratorToolset** (3 tools): `generate_instance`, `generate_batch`, `generate_preview` — sample records for testing a model: skeleton-based XML generation with placeholder substitution and optional element pruning. Reads CSV or JSON files only (or a record passed in directly), and re-reads the whole file for each row. When the model's XSD is cached, each instance is checked offline and values that do not conform are kept and tagged with an ExceptionalValue
 
 **ValidationToolset** (3 tools): `validate_instance`, `settle_instance`, `validate_batch` — local validation with sdcvalidator (the instance's `dm-<ct_id>` names the schema, fetched once from the public catalog), recover mode, settlement on the Verifiable Settlement Layer with the receipt written beside the record, path confinement
 
-**DistributionToolset** (5 tools): `bootstrap_triplestore` (load SDC4 ontologies and schema RDF into Fuseki or GraphDB, idempotent), `list_destinations` (connectivity check); deprecated, removal planned for 4.8.0: `inspect_package`, `distribute_package`, `distribute_batch`, which route `.pkg.zip` packages that nothing produces since the validation service (VaaS) was retired
+**DistributionToolset** (5 tools): `bootstrap_triplestore` (load SDC4 ontologies and schema RDF into Fuseki or GraphDB, idempotent), `list_destinations` (connectivity check); deprecated, removal planned for 4.9.0: `inspect_package`, `distribute_package`, `distribute_batch`, which route `.pkg.zip` packages that nothing produces since the validation service (VaaS) was retired
 
 **KnowledgeToolset** (3 tools): `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` — local Chroma vector store
 
