@@ -14,6 +14,12 @@ from typing import Any, Dict, Literal
 
 _SENSITIVE_KEY_FRAGMENTS = {"connection", "token", "key", "password", "secret"}
 
+# Scalars of a tool result kept at ``standard`` level beside its keys.
+_OUTCOME_KEYS = ("conformance_status", "exceptional_values_count")
+# Fields of each ExceptionalValue entry kept at ``standard`` level. Reasons
+# can quote the source value, so they are logged at ``verbose`` level only.
+_EV_KEYS = ("path", "code", "name", "inserted")
+
 
 class AuditLogger:
     """Append-only audit logger writing JSONL records."""
@@ -82,11 +88,27 @@ class AuditLogger:
         return self._summarize(sanitized)
 
     def _summarize(self, obj: Any) -> Any:
-        """Reduce outputs to counts for standard log level."""
+        """Reduce outputs to counts for standard log level.
+
+        The conformance status and count, and the location and code of each
+        ExceptionalValue, are kept beside the keys.
+        """
         if isinstance(obj, list):
             return {"_type": "list", "_count": len(obj)}
         if isinstance(obj, dict):
-            return {"_type": "dict", "_keys": list(obj.keys())}
+            summary: dict = {"_type": "dict", "_keys": list(obj.keys())}
+            for k in _OUTCOME_KEYS:
+                v = obj.get(k)
+                if isinstance(v, (bool, int, float, str)):
+                    summary[k] = v
+            evs = obj.get("exceptional_values")
+            if isinstance(evs, list):
+                summary["exceptional_values"] = [
+                    {f: ev.get(f) for f in _EV_KEYS if f in ev}
+                    for ev in evs
+                    if isinstance(ev, dict)
+                ]
+            return summary
         if isinstance(obj, str) and len(obj) > 200:
             return {"_type": "str", "_length": len(obj)}
         return obj
