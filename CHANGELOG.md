@@ -19,7 +19,10 @@ aligned with SDC Generation 4.
 ### Fixed
 - The generator escapes every source value it puts into an instance, so `&`, `<`, `>` and quotes stay text in
   element content and attribute values. `generate_instance` and `generate_preview` parse the instance before
-  returning or writing it, and refuse one that is not well-formed; no file is written then.
+  returning or writing it, and refuse one that is not well-formed or carries a DOCTYPE; no file is written then.
+- Values are substituted in one pass over the skeleton's placeholders, so a value that contains placeholder text
+  stays text: it is not substituted again, and the removal of unfilled optional elements never acts on it. A
+  required field that is mapped but empty now reports one error instead of two.
 
 ## [4.7.0] - 2026-12-06
 

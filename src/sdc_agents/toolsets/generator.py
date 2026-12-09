@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import time
 from pathlib import Path
 from typing import Optional
@@ -21,7 +22,6 @@ from google.adk.tools.base_toolset import BaseToolset
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
-
 
 # Quotes are escaped too, so a value stays text inside an attribute.
 _ATTRIBUTE_QUOTES = {'"': "&quot;", "'": "&apos;"}
@@ -148,61 +148,59 @@ class GeneratorToolset(BaseToolset):
             Tuple of (xml_string, errors_list).
         """
         errors = []
-        xml_str = skeleton_xml
 
         # Build column->component lookup from mapping config
         col_to_component: dict[str, str] = {}
         for m in mapping_config.get("mappings", []):
             col_to_component[m["column_name"]] = m["component_ct_id"]
+        component_to_col = {comp: col for col, comp in col_to_component.items()}
 
-        # Build component_ct_id->placeholder lookup from field mapping
-        comp_to_field: dict[str, dict] = {}
+        # Each placeholder gets its escaped value, or is left unfilled.
+        values: dict[str, str] = {}
         for field in field_mapping.get("fields", []):
-            comp_to_field[field["ct_id"]] = field
-
-        # Substitute each mapped column
-        for col_name, comp_ct_id in col_to_component.items():
-            field = comp_to_field.get(comp_ct_id)
-            if not field:
-                continue
-
-            placeholder = field["placeholder"]
-            value = record.get(col_name)
-
+            col_name = component_to_col.get(field["ct_id"])
+            value = record.get(col_name) if col_name is not None else None
             if value is not None and str(value).strip():
                 # A source value is text, never markup: escape it for element
                 # content and for attribute values.
-                xml_str = xml_str.replace(placeholder, escape(str(value), _ATTRIBUTE_QUOTES))
+                values[field["placeholder"]] = escape(str(value), _ATTRIBUTE_QUOTES)
             elif field.get("required", False):
                 errors.append(
                     {
                         "field": field["element_name"],
-                        "ct_id": comp_ct_id,
-                        "error": "Required field has no mapped value",
+                        "ct_id": field["ct_id"],
+                        "error": (
+                            "Required field has no mapped value"
+                            if col_name is not None
+                            else "Required field not mapped"
+                        ),
                     }
                 )
 
-        # Handle unfilled optional placeholders — remove elements
+        # Unfilled optional elements are removed from the skeleton first, so the
+        # removal never acts on text that came from a value.
+        xml_str = skeleton_xml
         for field in field_mapping.get("fields", []):
             placeholder = field["placeholder"]
-            if placeholder in xml_str:
-                if field.get("required", False):
-                    errors.append(
-                        {
-                            "field": field["element_name"],
-                            "ct_id": field["ct_id"],
-                            "error": "Required field not mapped",
-                        }
-                    )
-                else:
-                    # Remove the element containing the unfilled placeholder
-                    xml_str = self._remove_placeholder_element(xml_str, placeholder)
+            if placeholder not in values and not field.get("required", False):
+                xml_str = self._remove_placeholder_element(xml_str, placeholder)
+
+        # One pass over the skeleton's placeholders: an inserted value is never
+        # scanned again, so a value that contains placeholder text stays text.
+        if values:
+            longest_first = sorted(values, key=len, reverse=True)
+            pattern = re.compile("|".join(re.escape(p) for p in longest_first))
+            xml_str = pattern.sub(lambda m: values[m.group(0)], xml_str)
 
         return xml_str, errors
 
     @staticmethod
     def _check_well_formed(xml_str: str) -> None:
         """Refuse an instance that does not parse, before it is returned or written."""
+        # No document type declaration: the skeleton never needs one, and
+        # refusing it keeps entity declarations out of the parse.
+        if re.search(r"<!DOCTYPE", xml_str, re.IGNORECASE):
+            raise ValueError("Generated instance is not well-formed XML: a DOCTYPE is not allowed")
         try:
             ElementTree.fromstring(xml_str)
         except ElementTree.ParseError as exc:
