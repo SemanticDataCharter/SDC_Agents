@@ -16,6 +16,12 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-09
+
+The generator escapes source values, substitutes in one pass, and tags values that do not conform to the model with an
+Exceptional Value. The deprecated package tools (`inspect_package`, `distribute_package`, `distribute_batch`) are kept
+one more minor version; their removal is now planned for 4.9.0.
+
 ### Added
 - The generator checks each instance against the model's cached XSD (`schemas/dm-<ct_id>.xsd`, as
   `catalog_download_schema_xsd` leaves it), offline; it never fetches the schema. A value that does not conform to
