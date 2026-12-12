@@ -141,7 +141,7 @@ pytest -q          # 450 passed, 2 skipped
 
 ### Configuration
 
-Copy `sdc-agents.example.yaml` to `sdc-agents.yaml` and fill in values:
+Copy `sdc-agents.example.yaml` to `sdc-agents.yaml` and fill in values. Make the SDCStudio API key in Settings, API Keys, and choose **My own tools and scripts** under **What is this key for?**:
 
 ```yaml
 sdcstudio:
