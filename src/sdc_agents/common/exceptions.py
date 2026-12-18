@@ -31,3 +31,28 @@ class InsufficientFundsError(Exception):
             else int(round(self.balance_remaining * 1000))
         )
         super().__init__(message)
+
+
+class ApprovalRequiredError(PermissionError):
+    """Raised on SDCStudio's 403 ``approval_required`` or ``approval_pending`` (SDCStudio 4.34.0+).
+
+    The charge is above what the API key may spend without the person's approval, and nothing
+    was spent. ``approval_url`` is the page where the person approves it, signed in to
+    SDCStudio; ``approval_id`` is sent back as ``approval_id`` on the same call, with the same
+    arguments, once they have.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        approval_url: str = "",
+        approval_id: str = "",
+        estimated_cost_credits: int | None = None,
+        pending: bool = False,
+    ):
+        self.approval_url = approval_url
+        self.approval_id = approval_id
+        self.estimated_cost_credits = estimated_cost_credits
+        self.pending = pending
+        super().__init__(message)

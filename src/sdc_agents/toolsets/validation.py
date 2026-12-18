@@ -28,6 +28,7 @@ import httpx
 from google.adk.tools import FunctionTool
 from google.adk.tools.base_toolset import BaseToolset
 
+from sdc_agents.common.approval import approval_headers, check_403
 from sdc_agents.common.artifacts import fetch_artifact_bytes
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager
@@ -292,6 +293,7 @@ class ValidationToolset(BaseToolset):
         parties: list[str],
         previous_receipt_id: str = "",
         idempotency_key: str = "",
+        approval_id: str = "",
     ) -> dict:
         """Settle one exchange on the Verifiable Settlement Layer.
 
@@ -317,6 +319,12 @@ class ValidationToolset(BaseToolset):
                 so a retry of this call can reuse it; generated when empty,
                 and returned in the result and in any error after the
                 retries run out.
+            approval_id: Empty unless an earlier call was refused with
+                ApprovalRequiredError: the settlement costs more than the API key
+                may spend without the person's approval. Once the person has
+                approved it on the page the error names, call again with the same
+                arguments, the same idempotency_key, and the error's approval_id.
+                It spends once.
 
         Returns:
             Dict with settled, idempotency_key, receipt_id, receipt_path,
@@ -328,6 +336,7 @@ class ValidationToolset(BaseToolset):
                 "Settlement needs an API key: set sdcstudio.api_key in your config."
             )
 
+        sent_approval = approval_headers(approval_id)
         key = _check_idempotency_key(idempotency_key) if idempotency_key else str(uuid.uuid4())
         resolved_path = self._check_path(xml_path)
         payload = resolved_path.read_text(encoding="utf-8")
@@ -340,7 +349,8 @@ class ValidationToolset(BaseToolset):
         if previous_receipt_id:
             body["previous_receipt_id"] = previous_receipt_id
 
-        resp = await self._post_settle(body, key)
+        resp = await self._post_settle(body, key, sent_approval)
+        check_403(resp, self._base_url, tool="settle_instance", again=f", idempotency_key={key!r}")
         if resp.status_code == 402:
             data = (
                 resp.json()
@@ -412,7 +422,9 @@ class ValidationToolset(BaseToolset):
         )
         return result
 
-    async def _post_settle(self, body: dict, key: str) -> httpx.Response:
+    async def _post_settle(
+        self, body: dict, key: str, extra_headers: Optional[dict] = None
+    ) -> httpx.Response:
         """POST settle with ``key``, retrying with the same key and the same bytes.
 
         A timeout, a dropped connection or a 5xx is retried after a backoff;
@@ -422,7 +434,11 @@ class ValidationToolset(BaseToolset):
         attempt.
         """
         content = json.dumps(body).encode("utf-8")
-        headers = {"Content-Type": "application/json", _IDEMPOTENCY_HEADER: key}
+        headers = {
+            "Content-Type": "application/json",
+            _IDEMPOTENCY_HEADER: key,
+            **(extra_headers or {}),
+        }
         failures = 0
         waited = 0.0
         while True:

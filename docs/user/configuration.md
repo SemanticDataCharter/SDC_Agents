@@ -10,7 +10,7 @@ SDC Agents uses a single YAML configuration file. For a quick overview, see the 
 # SDCStudio API connection
 sdcstudio:
   base_url: "https://sdcstudio.example.com"   # Required. SDCStudio base URL (catalog, assembly, settlement).
-  api_key: "${SDC_API_KEY}"                    # Optional. Token for assembly, settlement, wallet, and Modeler-scoped catalog results.
+  api_key: "${SDC_API_KEY}"                    # Optional. A build key, for assembly, settlement, wallet, and Modeler-scoped catalog results.
   toolbox_url: "http://localhost:5000"         # Optional. MCP Toolbox server for SQL adapters.
   default_library_project: "SDC4-Core"         # Optional. Default project for contextual components.
 
@@ -110,7 +110,7 @@ destinations:
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `base_url` | str | Yes | `https://sdcstudio.example.com` | SDCStudio base URL: Catalog API, Assembly API, Verifiable Settlement Layer |
-| `api_key` | str | No | `null` | SDCStudio API token. Needed by the Assembly Agent, by `settle_instance` and `catalog_check_wallet`; optional for the catalog (scopes results to the Modeler's project). |
+| `api_key` | str | No | `null` | SDCStudio API key: a build key (`sdcstudio_build_...`) from Settings, API Keys; a run key is refused on the REST API. An older `sdcs_` key made for your own tools works too. Needed by the Assembly Agent, by `settle_instance` and `catalog_check_wallet`; optional for the catalog (scopes results to the Modeler's project). |
 | `toolbox_url` | str | No | `null` | MCP Toolbox server URL for extended SQL adapters (optional) |
 | `default_library_project` | str | No | `null` | Default project for contextual component discovery (Assembly Agent) |
 

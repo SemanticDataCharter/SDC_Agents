@@ -54,7 +54,11 @@ def create_validation_agent(
             "- Generate or modify XML instances\n"
             "- Access files outside the configured output directory\n"
             "- Modify schemas or mappings\n"
-            "- Fund the wallet: report a 402 to the person and stop\n\n"
+            "- Fund the wallet: report a 402 to the person and stop\n"
+            "- Approve a spend: on ApprovalRequiredError nothing was spent; give the "
+            "person its approval page, and once they say they approved, call "
+            "settle_instance again with the same arguments, the same idempotency_key "
+            "and its approval_id\n\n"
             "Validation is free; settle only when the user asks for a receipt. "
             "Always check the error list even when validation succeeds."
         ),
