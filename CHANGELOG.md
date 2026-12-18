@@ -16,6 +16,10 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.8.1] - 2026-12-18
+
+SDCStudio 4.34.0's build and run keys: a spend that waits for approval, and a key SDCStudio refuses.
+
 ### Changed
 
 - **A spend that waits for approval says so** (SDCStudio 4.34.0). When `assemble_model` or `settle_instance` costs more than the API key may spend without the person's approval, SDCStudio answers 403 `approval_required` and spends nothing. The tools raised a bare HTTP error; they now raise `ApprovalRequiredError` with the approval page, the `approval_id` and the cost. Once the person approves, the same call with `approval_id` sends the `SDC-Approval` header and spends once. A denied, used, mismatched or expired approval says which. The Assembly and Validation agents are told to give the person the page and call again once approved.
