@@ -16,6 +16,12 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+### Changed
+
+- **A spend that waits for approval says so** (SDCStudio 4.34.0). When `assemble_model` or `settle_instance` costs more than the API key may spend without the person's approval, SDCStudio answers 403 `approval_required` and spends nothing. The tools raised a bare HTTP error; they now raise `ApprovalRequiredError` with the approval page, the `approval_id` and the cost. Once the person approves, the same call with `approval_id` sends the `SDC-Approval` header and spends once. A denied, used, mismatched or expired approval says which. The Assembly and Validation agents are told to give the person the page and call again once approved.
+- **A key SDCStudio refuses says why.** A run key (`sdcstudio_run_...`), an older key for a hosted AI platform, or a key past its spending limit raises `PermissionError` with the server's words, quoted, and says to make a build key.
+- **Docs:** the README says to make a **Build key**; the "What is this key for?" choice it named is gone from SDCStudio. The tool reference has a section on approvals.
+
 ## [4.8.0] - 2026-12-09
 
 The generator escapes source values, substitutes in one pass, and tags values that do not conform to the model with an
