@@ -442,10 +442,11 @@ Settle one exchange on the Verifiable Settlement Layer (`POST /api/v1/vsl/settle
 | `parties` | list[str] | Yes | — | At least two key identifiers (`https://` or `did:web:`) |
 | `previous_receipt_id` | str | No | `""` | Prior receipt in the chain |
 | `idempotency_key` | str | No | generated | Sent as the `Idempotency-Key` header, 1 to 255 printable ASCII characters |
+| `approval_id` | str | No | `""` | The `approval_id` from an `ApprovalRequiredError`, once the person has approved; send it with the same arguments and the same `idempotency_key` (see [Approvals](#approvals)) |
 
 Settle accepts an Idempotency-Key header; a repeated request with the same key returns the first response. `settle_instance` sends one key per call and reuses it, with the same request bytes, on every retry after a timeout, a dropped connection or a 5xx, and while the server reports the first attempt still running. The key is returned in the result, and named in the error when the retries run out; call again with it and the same arguments to get the first response.
 
-**Returns:** `settled`, `idempotency_key`, `receipt_id`, `receipt_path`, `receipt`, `governance`, `verification`, `charged_credits`. Raises `InsufficientFundsError` on HTTP 402.
+**Returns:** `settled`, `idempotency_key`, `receipt_id`, `receipt_path`, `receipt`, `governance`, `verification`, `charged_credits`. Raises `InsufficientFundsError` on HTTP 402, and on HTTP 403 `ApprovalRequiredError` or `PermissionError` (see [Approvals](#approvals)).
 
 ### `validate_batch`
 
@@ -714,6 +715,18 @@ What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assembl
 
 **Returns:** the server's estimate, with `estimate_id`, `total_credits` and the breakdown (`model_credits`, `mint_credits`, `publish_credits`, `total_usd`). Pass `estimate_id` and `total_credits` (as `expected_total_credits`) to `assemble_model`.
 
+### Approvals
+
+`assemble_model` and `settle_instance` spend from the wallet of the API key's owner. Since SDCStudio 4.34.0, a build key's charge above the key's approval threshold (5,000 credits on a new key) is not made: SDCStudio answers HTTP 403 `approval_required`, nothing is spent, and the tool raises `ApprovalRequiredError` (a `PermissionError`) with:
+
+- `approval_url`: the page where the person approves it, signed in to SDCStudio. A page that is not on the configured `base_url` is named, quoted, and never offered as a link.
+- `approval_id`: what to send back.
+- `estimated_cost_credits`: the cost.
+
+Once the person has approved, call the same tool again with the same arguments and `approval_id` (for `settle_instance`, the same `idempotency_key` as well, which the error names). SDCStudio binds the approval to the request, so a changed argument is refused as `approval_mismatch`, and an approval spends once (`approval_used`). A denied, used, mismatched or expired approval raises `ValueError` saying so; nothing is spent. A job that runs with nobody to approve needs a build key with auto-spend.
+
+Any other 403 raises `PermissionError` with the server's words, quoted: a run key (`sdcstudio_run_...`), which SDCStudio refuses on the REST API; an older key made for a hosted AI platform; a key past its spending limit (`key_spend_limit`); or a key without the scope.
+
 ### `assemble_model`
 
 Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the entire request is rejected if any referenced component is invalid.
@@ -728,6 +741,7 @@ Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the en
 | `contextual` | dict | No | `null` | Contextual component refs (audit, attestation, party, ...) |
 | `estimate_id` | str | No | `""` | The `estimate_id` from `estimate_assembly`. The server refuses the build if the title or tree changed since (`stale_estimate`) |
 | `expected_total_credits` | int | No | `null` | The estimate's `total_credits`, the total the person saw. The server refuses a build that would cost more, before anything is funded (`cost_above_expected`; SDCStudio 4.30.9) |
+| `approval_id` | str | No | `""` | The `approval_id` from an `ApprovalRequiredError`, once the person has approved; send it with the same arguments (see [Approvals](#approvals)) |
 
 Call `estimate_assembly` first, show the person `total_credits`, and pass both values. Both are checked before the request: `estimate_id` is 12 lowercase hex characters, `expected_total_credits` a whole number of at least 0.
 

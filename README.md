@@ -141,7 +141,7 @@ pytest -q          # 450 passed, 2 skipped
 
 ### Configuration
 
-Copy `sdc-agents.example.yaml` to `sdc-agents.yaml` and fill in values:
+Copy `sdc-agents.example.yaml` to `sdc-agents.yaml` and fill in values. Make the SDCStudio API key in Settings, API Keys, and choose **Build key**. A run key (`sdcstudio_run_...`) does not work here: it is for an app you deploy, and SDCStudio refuses it on the REST API that SDC Agents calls. A charge above the key's approval threshold waits for your approval; see [Approvals](docs/user/tool-reference.md#approvals).
 
 ```yaml
 sdcstudio:

@@ -24,6 +24,7 @@ import httpx
 from google.adk.tools import FunctionTool
 from google.adk.tools.base_toolset import BaseToolset
 
+from sdc_agents.common.approval import approval_headers, check_403
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
@@ -827,6 +828,7 @@ class AssemblyToolset(BaseToolset):
         contextual: Optional[dict] = None,
         estimate_id: str = "",
         expected_total_credits: Optional[int] = None,
+        approval_id: str = "",
     ) -> dict:
         """Assemble a data model by calling the SDCStudio Assembly API.
 
@@ -849,6 +851,11 @@ class AssemblyToolset(BaseToolset):
             expected_total_credits: The estimate's ``total_credits``, the total the
                 person saw. The server refuses a build that would cost more, before
                 anything is funded. Call ``estimate_assembly`` first and pass both.
+            approval_id: Empty unless an earlier call with these same arguments was
+                refused with ApprovalRequiredError: the cost was above what the API
+                key may spend without the person's approval. Once the person has
+                approved it on the page the error names, call again with the same
+                arguments and the error's approval_id. It spends once.
 
         Returns:
             Dict with assembly result. Shape depends on response mode:
@@ -862,9 +869,14 @@ class AssemblyToolset(BaseToolset):
         Raises:
             ValueError: If assembly_tree is missing required structure.
             InsufficientFundsError: If wallet balance is insufficient (HTTP 402).
+            ApprovalRequiredError: If the cost needs the person's approval (HTTP 403);
+                nothing was spent.
+            PermissionError: If SDCStudio refuses the API key for this call (HTTP 403),
+                such as a run key or a key past its spending limit.
             httpx.HTTPStatusError: If the Assembly API returns an error.
         """
         start_time = time.monotonic()
+        sent_approval = approval_headers(approval_id)
 
         payload = self._assembly_payload(title, description, assembly_tree, contextual)
         if estimate_id:
@@ -886,8 +898,9 @@ class AssemblyToolset(BaseToolset):
 
         url = f"{self._base_url}/api/v1/dmgen/assemble/"
 
-        resp = await self._http.post(url, json=payload)
+        resp = await self._http.post(url, json=payload, headers=sent_approval or None)
         self._check_402(resp)
+        check_403(resp, self._base_url, tool="assemble_model")
         if resp.status_code == 409:
             detail = (
                 resp.json()
