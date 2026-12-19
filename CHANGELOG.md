@@ -16,6 +16,8 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-12-19
+
 Each toolset is served as its own MCP server, with no agent framework and no MCP SDK. The Google ADK paths are
 deprecated, to be removed in 4.10.0, and the package tools deprecated since 4.6.0 are removed.
 
