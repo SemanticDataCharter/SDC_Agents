@@ -87,9 +87,9 @@ def _mock_chroma_client(collection):
 async def test_get_tools_returns_three(knowledge_config):
     """Knowledge toolset exposes exactly 3 tools."""
     toolset = KnowledgeToolset(config=knowledge_config)
-    tools = await toolset.get_tools()
+    tools = list(toolset.tool_methods())
     assert len(tools) == 3
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {"ingest_knowledge_source", "query_knowledge", "list_indexed_sources"}
 
 

@@ -7,6 +7,7 @@ validating config files.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
@@ -67,29 +68,13 @@ def main(ctx: click.Context, config: str | None) -> None:
 
 @main.command()
 @click.argument("toolset", required=False, metavar="TOOLSET")
-@click.option(
-    "--mcp",
-    "mcp_alias",
-    default=None,
-    metavar="TOOLSET",
-    help="Deprecated spelling of TOOLSET, kept until 4.10.0.",
-)
 @click.pass_context
-def serve(ctx: click.Context, toolset: str | None, mcp_alias: str | None) -> None:
+def serve(ctx: click.Context, toolset: str | None) -> None:
     """Serve one toolset as an MCP server over stdio.
 
     TOOLSET is one of: assembly, catalog, distribution, generator,
-    introspect, knowledge, mapping, validation.
+    introspect, knowledge, mapping, validation, vocabulary.
     """
-    if mcp_alias is not None:
-        if toolset is not None and toolset != mcp_alias:
-            raise click.ClickException("Give the toolset once: sdc-agents serve <toolset>.")
-        click.echo(
-            "sdc-agents: 'serve --mcp <toolset>' is deprecated and will be removed in 4.10.0; "
-            f"use 'sdc-agents serve {mcp_alias}'.",
-            err=True,
-        )
-        toolset = mcp_alias
     if toolset is None:
         raise click.ClickException(f"Name the toolset to serve. Valid: {_VALID_TOOLSETS}")
     if toolset not in TOOLSETS:
@@ -105,6 +90,258 @@ def serve(ctx: click.Context, toolset: str | None, mcp_alias: str | None) -> Non
     from sdc_agents.mcp_server import serve_stdio
 
     serve_stdio(toolset, config)
+
+
+# ---------------------------------------------------------------------------
+# run
+# ---------------------------------------------------------------------------
+
+
+@main.command()
+@click.argument("request", required=False)
+@click.pass_context
+def run(ctx: click.Context, request: str | None) -> None:
+    """Drive the toolsets with your own model, without an MCP client.
+
+    Talks to the OpenAI-compatible endpoint under ``model:`` in the config
+    (Ollama, vLLM, NVIDIA NIM, LM Studio, a hosted provider). With REQUEST,
+    answers it and exits; without, reads requests from the terminal until
+    end of input. Asks before any call that spends credits or publishes.
+    """
+    from sdc_agents.common.config import load_config
+    from sdc_agents.runner import ChatModel, Runner, RunnerError, start_clients
+
+    config_path = ctx.obj["config_path"]
+    try:
+        config = load_config(config_path)
+    except (FileNotFoundError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if config.model is None:
+        raise click.ClickException(
+            "No model configured. Add a model: block (base_url, name, optional api_key) "
+            "pointing at an OpenAI-compatible endpoint, or use your own MCP client instead."
+        )
+    try:
+        clients = start_clients(config, str(Path(config_path).resolve()))
+    except RunnerError as exc:
+        raise click.ClickException(str(exc)) from exc
+    model = ChatModel(config.model)
+    runner = Runner(config, clients, model)
+    try:
+        if request is not None:
+            runner.ask(request)
+            return
+        click.echo(
+            f"sdc-agents run: {config.model.name} with {', '.join(c.name for c in clients)}. "
+            "Ctrl-D to stop.",
+            err=True,
+        )
+        while True:
+            click.echo("> ", nl=False, err=True)
+            line = sys.stdin.readline()
+            if not line:
+                break
+            if line.strip():
+                runner.ask(line.strip())
+    except RunnerError as exc:
+        raise click.ClickException(str(exc)) from exc
+    finally:
+        for c in clients:
+            c.close()
+        model.close()
+
+
+# ---------------------------------------------------------------------------
+# vocabulary
+# ---------------------------------------------------------------------------
+
+
+def _vocabulary_config(ctx: click.Context):
+    from sdc_agents.common.config import load_config
+
+    try:
+        return load_config(ctx.obj["config_path"])
+    except (FileNotFoundError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _vocabulary_tool(ctx: click.Context, tool: str, **arguments) -> None:
+    from sdc_agents.toolsets.vocabulary import VocabularyToolset
+
+    async def go():
+        toolset = VocabularyToolset(config=_vocabulary_config(ctx))
+        try:
+            return await getattr(toolset, tool)(**arguments)
+        finally:
+            await toolset.close()
+
+    try:
+        result = asyncio.run(go())
+    except (ValueError, LookupError, PermissionError, FileNotFoundError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+@main.group()
+def vocabulary() -> None:
+    """Build a SKOS vocabulary from terms certified in NVIDIA Auto Ontology."""
+
+
+@vocabulary.command("refresh")
+@click.pass_context
+def vocabulary_refresh(ctx: click.Context) -> None:
+    """Read every term from Auto Ontology."""
+    _vocabulary_tool(ctx, "vocabulary_refresh")
+
+
+@vocabulary.command("list")
+@click.option(
+    "--show",
+    type=click.Choice(["all", "included", "candidates", "changed"]),
+    default="all",
+    show_default=True,
+)
+@click.pass_context
+def vocabulary_list(ctx: click.Context, show: str) -> None:
+    """List the terms from the last refresh."""
+    _vocabulary_tool(ctx, "vocabulary_list", show=show)
+
+
+@vocabulary.command("include")
+@click.argument("term_ids", nargs=-1, required=True)
+@click.pass_context
+def vocabulary_include(ctx: click.Context, term_ids: tuple[str, ...]) -> None:
+    """Include terms (minting their IRIs the first time)."""
+    _vocabulary_tool(ctx, "vocabulary_include", term_ids=list(term_ids), include=True)
+
+
+@vocabulary.command("exclude")
+@click.argument("term_ids", nargs=-1, required=True)
+@click.pass_context
+def vocabulary_exclude(ctx: click.Context, term_ids: tuple[str, ...]) -> None:
+    """Leave terms out (their IRIs stay reserved)."""
+    _vocabulary_tool(ctx, "vocabulary_include", term_ids=list(term_ids), include=False)
+
+
+@vocabulary.command("check")
+@click.pass_context
+def vocabulary_check(ctx: click.Context) -> None:
+    """Run the checks the export needs."""
+    _vocabulary_tool(ctx, "vocabulary_check")
+
+
+@vocabulary.command("export")
+@click.pass_context
+def vocabulary_export(ctx: click.Context) -> None:
+    """Write .sdc-cache/vocabulary/vocabulary.ttl if every check passes."""
+    _vocabulary_tool(ctx, "vocabulary_export")
+
+
+def _at_a_terminal() -> bool:
+    """A person's confirmation is asked at a terminal; piped input is not a person."""
+    return sys.stdin.isatty()
+
+
+def _person_confirms(ctx: click.Context, shown: dict, question: str, action) -> None:
+    if not _at_a_terminal():
+        raise click.ClickException(
+            "This is a person's decision: run it at a terminal. Nothing recorded."
+        )
+    for label, value in shown.items():
+        click.echo(f"{label + ':':<12}{value}")
+    if not click.confirm(question, default=False):
+        raise click.ClickException("Nothing recorded.")
+    try:
+        result = action()
+    except (ValueError, LookupError, FileNotFoundError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+def _term(config, ao_id: str) -> dict:
+    from sdc_agents.toolsets.vocabulary import VocabularyState
+
+    try:
+        term = VocabularyState(config).snapshot()["terms"].get(ao_id)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if term is None:
+        raise click.ClickException(f"Term {ao_id} is not in the last refresh.")
+    return term
+
+
+@vocabulary.command("clear-definition")
+@click.argument("term_id")
+@click.pass_context
+def vocabulary_clear_definition(ctx: click.Context, term_id: str) -> None:
+    """You have read this definition, which contains a sample value, and it may leave."""
+    from sdc_agents.toolsets.vocabulary import clear_definition
+
+    config = _vocabulary_config(ctx)
+    term = _term(config, term_id)
+    _person_confirms(
+        ctx,
+        {"Name": term["name"], "Definition": term["description"]},
+        "This definition contains a sample value of one of its columns. May it leave?",
+        lambda: clear_definition(config, term_id),
+    )
+
+
+@vocabulary.command("confirm-pii")
+@click.argument("term_id")
+@click.pass_context
+def vocabulary_confirm_pii(ctx: click.Context, term_id: str) -> None:
+    """This PII-tagged term's label and definition may leave."""
+    from sdc_agents.toolsets.vocabulary import confirm_pii
+
+    config = _vocabulary_config(ctx)
+    term = _term(config, term_id)
+    _person_confirms(
+        ctx,
+        {"Name": term["name"], "Definition": term["description"]},
+        "This term or one of its attributes is tagged PII. May its label and definition leave?",
+        lambda: confirm_pii(config, term_id),
+    )
+
+
+@vocabulary.command("rebind")
+@click.argument("iri")
+@click.argument("term_id")
+@click.pass_context
+def vocabulary_rebind(ctx: click.Context, iri: str, term_id: str) -> None:
+    """Bind an IRI whose term left Auto Ontology to the term that replaced it."""
+    from sdc_agents.toolsets.vocabulary import VocabularyState, rebind
+
+    config = _vocabulary_config(ctx)
+    term = _term(config, term_id)
+    entry = VocabularyState(config).registry()["entries"].get(iri) or {}
+    _person_confirms(
+        ctx,
+        {
+            "IRI": iri,
+            "Was": entry.get("exported_label") or "(never exported)",
+            "Now": f"{term['name']}: {term['description']}",
+        },
+        "Is the new term the same meaning, so the IRI moves to it?",
+        lambda: rebind(config, iri, term_id),
+    )
+
+
+@vocabulary.command("dismiss")
+@click.argument("iri")
+@click.pass_context
+def vocabulary_dismiss(ctx: click.Context, iri: str) -> None:
+    """Leave out an IRI whose term left Auto Ontology (exported deprecated if exported before)."""
+    from sdc_agents.toolsets.vocabulary import VocabularyState, dismiss
+
+    config = _vocabulary_config(ctx)
+    entry = VocabularyState(config).registry()["entries"].get(iri) or {}
+    _person_confirms(
+        ctx,
+        {"IRI": iri, "Was": entry.get("exported_label") or "(never exported)"},
+        "Leave this IRI out? It stays reserved, and is exported deprecated if it was exported.",
+        lambda: dismiss(config, iri),
+    )
 
 
 # ---------------------------------------------------------------------------

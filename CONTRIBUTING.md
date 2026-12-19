@@ -37,7 +37,7 @@ This project adheres to a Code of Conduct that all contributors are expected to 
 ### Contributions Requiring Discussion
 
 - **New agents**: Adding agents beyond the defined six requires architectural discussion
-- **Breaking changes**: Modifications to ADK tool signatures, configuration format, or file conventions
+- **Breaking changes**: Modifications to tool names or input schemas (the manifests), configuration format, or file conventions
 - **Credential handling**: Any changes to how agents access or store credentials
 - **Network access changes**: Modifying which agents can make network calls
 
@@ -52,7 +52,7 @@ For these contributions, please open an issue first to discuss your proposal.
 - Python 3.11+
 - Git
 - A running SDCStudio instance (for integration tests)
-- Familiarity with the [Google Agent Development Kit (ADK)](https://google.github.io/adk-docs/)
+- Familiarity with the [Model Context Protocol](https://modelcontextprotocol.io/)
 
 ### Development Setup
 
@@ -177,11 +177,11 @@ When contributing agent code, respect these invariants:
 4. **File writes are scoped** — each agent writes only to its designated directory
 5. **Credentials come from config** — never hardcode or accept credentials in tool parameters
 
-### ADK Tool Definitions
+### Tool Definitions
 
-Each tool is a Python `async def` function wrapped in `FunctionTool`. It must have:
+Each tool is a Python `async def` method of a toolset, named in the toolset's `TOOLS`, and declared in its manifest (`src/sdc_agents/manifests/<toolset>.json`): name, description and input schema. A test checks every manifest against the method signatures, so a changed parameter changes the manifest too, and with it the hash the release publishes. Each tool must have:
 - A clear, descriptive name following the `{agent}_{action}` convention
-- Type-hinted parameters with Google-style docstring descriptions (ADK derives schemas from these)
+- Type-hinted parameters with Google-style docstring descriptions
 - Return type annotation and documented return structure
 - Side effects documented in the docstring (file writes, API calls)
 
@@ -219,7 +219,7 @@ All tool invocations must write to the structured audit log. Use the shared `aud
 
 1. All tests pass
 2. Security tests pass (no isolation violations)
-3. New tools have complete type hints and docstrings (ADK derives schemas from these)
+3. New tools have complete type hints and docstrings, and a manifest entry that matches
 4. New functionality has tests
 5. Documentation updated if behavior changes
 6. No new credentials exposed in tool parameters

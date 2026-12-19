@@ -1,6 +1,6 @@
 """Follow-ups from the 4.5.1 assessment's evidence bundle (pip-audit, bandit).
 
-- opentelemetry-api below 1.45.1 has CVE-2026-114603; the floor is enforced.
+- Dependency floors for advisories are declared where the package comes in.
 - Four ``except Exception: pass`` blocks (bandit B110) hid failures. Each
   now reports what it couldn't read, and the SQL/MongoDB ones catch only
   the errors they expect.
@@ -27,38 +27,44 @@ from sdc_agents.toolsets.introspect import IntrospectToolset
 # --- dependency floor ---------------------------------------------------------
 
 
-def test_opentelemetry_api_is_at_or_above_the_fixed_version():
-    assert Version(md.version("opentelemetry-api")) >= Version("1.45.1")
-
-
-def test_pyproject_declares_the_floor():
+def _project():
     import tomllib
 
     pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
-    deps = tomllib.loads(pyproject.read_text())["project"]["dependencies"]
-    assert "opentelemetry-api>=1.45.1" in deps
-    assert "google-adk>=2.14.0" in deps
+    return tomllib.loads(pyproject.read_text())["project"]
+
+
+def test_google_adk_and_its_floors_are_gone():
+    """4.10.0 removed Google ADK; opentelemetry-api and joserfc came in only through it."""
+    deps = " ".join(_project()["dependencies"])
+    for gone in ("google-adk", "opentelemetry-api", "joserfc"):
+        assert gone not in deps
 
 
 # Floors for runtime dependencies with advisories (pip-audit, 2026-11-15).
 RUNTIME_FLOORS = {
     "pymongo": "4.18.3",
-    "urllib3": "2.8.0",
     "certifi": "2026.10.18",
     "dnspython": "2.9.2",
-    "joserfc": "1.7.6",
-    "pyasn1": "0.6.5",
+}
+# Floors for packages only an extra pulls in.
+EXTRA_FLOORS = {
+    ("bigquery", "urllib3"): "2.8.0",
+    ("bigquery", "pyasn1"): "0.6.5",
+    ("knowledge", "urllib3"): "2.8.0",
 }
 
 
 @pytest.mark.parametrize("package,floor", sorted(RUNTIME_FLOORS.items()))
 def test_runtime_dependency_floor(package, floor):
-    import tomllib
-
-    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
-    deps = tomllib.loads(pyproject.read_text())["project"]["dependencies"]
-    assert f"{package}>={floor}" in deps
+    assert f"{package}>={floor}" in _project()["dependencies"]
     assert Version(md.version(package)) >= Version(floor)
+
+
+@pytest.mark.parametrize("extra_package,floor", sorted(EXTRA_FLOORS.items()))
+def test_extra_dependency_floor(extra_package, floor):
+    extra, package = extra_package
+    assert f"{package}>={floor}" in _project()["optional-dependencies"][extra]
 
 
 # --- introspect_sql_schema ----------------------------------------------------

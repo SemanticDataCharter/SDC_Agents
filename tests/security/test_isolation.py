@@ -231,50 +231,9 @@ async def test_unknown_csv_datasource_raises_keyerror(security_config):
 # --- No cross-scope tool leakage ---
 
 
-async def test_semantic_discovery_only_exposes_search_tool():
-    """Semantic Discovery toolset has exactly 1 tool, no cross-scope leakage."""
-    from unittest.mock import MagicMock, patch
-
-    from sdc_agents.toolsets.semantic_discovery import SemanticDiscoveryToolset
-
-    config = SDCAgentsConfig(
-        sdcstudio={"base_url": "https://test.local"},
-        vertex_ai_search={
-            "enabled": True,
-            "data_store_id": ("projects/test/locations/global/dataStores/test"),
-        },
-    )
-    with patch("sdc_agents.toolsets.semantic_discovery.VertexAiSearchTool") as MockVAS:
-        mock_tool = MagicMock()
-        mock_tool.name = "vertex_ai_search"
-        MockVAS.return_value = mock_tool
-
-        toolset = SemanticDiscoveryToolset(config=config)
-        tools = await toolset.get_tools()
-        names = {t.name for t in tools}
-        assert names == {"vertex_ai_search"}
-        # No other toolset tools
-        assert not names & {
-            "catalog_list_schemas",
-            "introspect_sql",
-            "generate_instance",
-            "ingest_knowledge_source",
-        }
-
-
 async def test_no_tool_name_overlap():
-    """Tool names across all 9 toolsets are disjoint."""
-    from unittest.mock import MagicMock, patch
-
-    from sdc_agents.toolsets.semantic_discovery import SemanticDiscoveryToolset
-
-    config = SDCAgentsConfig(
-        sdcstudio={"base_url": "https://test.local"},
-        vertex_ai_search={
-            "enabled": True,
-            "data_store_id": ("projects/test/locations/global/dataStores/test"),
-        },
-    )
+    """Tool names across all toolsets are disjoint."""
+    config = SDCAgentsConfig(sdcstudio={"base_url": "https://test.local"})
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
 
@@ -298,15 +257,7 @@ async def test_no_tool_name_overlap():
         "validation": set(validation.tool_methods()),
     }
 
-    # Semantic discovery needs mocked VertexAiSearchTool
-    with patch("sdc_agents.toolsets.semantic_discovery.VertexAiSearchTool") as MockVAS:
-        mock_tool = MagicMock()
-        mock_tool.name = "vertex_ai_search"
-        MockVAS.return_value = mock_tool
-        sem_disc = SemanticDiscoveryToolset(config=config)
-        all_toolsets["semantic_discovery"] = {t.name for t in await sem_disc.get_tools()}
-
-    # Verify expected counts (5+7+2+3+6+3+3+1+3 = 33 total)
+    # Verify expected counts (5+7+2+3+6+3+3+3 = 32 total)
     assert len(all_toolsets["assembly"]) == 5
     assert len(all_toolsets["catalog"]) == 7
     assert len(all_toolsets["distribution"]) == 2
@@ -314,7 +265,6 @@ async def test_no_tool_name_overlap():
     assert len(all_toolsets["introspect"]) == 6
     assert len(all_toolsets["knowledge"]) == 3
     assert len(all_toolsets["mapping"]) == 3
-    assert len(all_toolsets["semantic_discovery"]) == 1
     assert len(all_toolsets["validation"]) == 3
 
     # All pairwise intersections are empty

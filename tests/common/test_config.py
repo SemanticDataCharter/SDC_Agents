@@ -71,12 +71,15 @@ def test_sdcstudio_api_key_default_none():
     assert config.sdcstudio.api_key is None
 
 
-def test_sdcstudio_toolbox_url():
-    """SDCStudio config supports optional toolbox_url."""
+def test_keys_of_removed_features_still_load():
+    """A file written for an earlier release loads; the keys it no longer uses are ignored."""
     config = SDCAgentsConfig(
-        sdcstudio={"base_url": "https://test.local", "toolbox_url": "http://localhost:5000"}
+        sdcstudio={"base_url": "https://test.local", "toolbox_url": "http://localhost:5000"},
+        vertex_ai_search={"enabled": True, "data_store_id": "projects/p/dataStores/d"},
     )
-    assert config.sdcstudio.toolbox_url == "http://localhost:5000"
+    assert config.sdcstudio.base_url == "https://test.local"
+    assert not hasattr(config.sdcstudio, "toolbox_url")
+    assert not hasattr(config, "vertex_ai_search")
 
 
 def test_datasource_json_fields():

@@ -119,9 +119,9 @@ async def test_download_ontologies(catalog_toolset: CatalogToolset):
 
 async def test_get_tools_returns_seven(catalog_toolset: CatalogToolset):
     """get_tools returns exactly 6 tools."""
-    tools = await catalog_toolset.get_tools()
+    tools = list(catalog_toolset.tool_methods())
     assert len(tools) == 7
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {
         "catalog_list_schemas",
         "catalog_get_schema",

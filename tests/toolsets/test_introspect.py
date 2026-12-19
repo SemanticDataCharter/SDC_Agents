@@ -187,9 +187,9 @@ async def test_csv_wrong_datasource_type(introspect_toolset: IntrospectToolset):
 
 async def test_get_tools_returns_six(introspect_toolset: IntrospectToolset):
     """get_tools returns exactly 6 tools."""
-    tools = await introspect_toolset.get_tools()
+    tools = list(introspect_toolset.tool_methods())
     assert len(tools) == 6
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {
         "introspect_sql",
         "introspect_sql_schema",

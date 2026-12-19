@@ -75,13 +75,17 @@ knowledge:
       type: "docx"
       path: "./docs/requirements.docx"
 
-# Vertex AI Search — semantic discovery (ADK-native, no MCP export)
-# Requires: pip install sdc-agents[vertex-ai-search]
-# Requires: GCP Application Default Credentials
-vertex_ai_search:
-  enabled: false
-  data_store_id: "projects/${GCP_PROJECT}/locations/global/collections/default_collection/dataStores/${VAS_DATA_STORE}"
-  max_results: 10
+# Vocabulary: a SKOS vocabulary from the terms certified in NVIDIA Auto Ontology (optional)
+# vocabulary:
+#   auto_ontology:
+#     base_url: "http://localhost:3000"
+#     api_key: "${AUTO_ONTOLOGY_TOKEN}"
+#   namespace: "https://data.example.org/vocab/"   # one you control; fixed once IRIs are minted
+
+# The runner (sdc-agents run), for use without an MCP client (optional)
+# model:
+#   base_url: "http://localhost:11434/v1"   # any OpenAI-compatible endpoint
+#   name: "qwen2.5:7b-instruct"
 
 output:
   directory: "./output"

@@ -28,7 +28,17 @@
           "valueHint": "toolset",
           "description": "The toolset this server serves; each runs as its own server with only its own tools and credentials.",
           "isRequired": true,
-          "choices": ["assembly", "catalog", "distribution", "generator", "introspect", "knowledge", "mapping", "validation"]
+          "choices": [
+            "assembly",
+            "catalog",
+            "distribution",
+            "generator",
+            "introspect",
+            "knowledge",
+            "mapping",
+            "validation",
+            "vocabulary"
+          ]
         }
       ],
       "environmentVariables": [
