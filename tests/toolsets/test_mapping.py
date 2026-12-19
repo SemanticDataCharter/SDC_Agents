@@ -118,9 +118,9 @@ async def test_suggest_string_includes_xdtoken(mapping_toolset: MappingToolset):
 
 async def test_get_tools_returns_three(mapping_toolset: MappingToolset):
     """get_tools returns exactly 3 tools."""
-    tools = await mapping_toolset.get_tools()
+    tools = list(mapping_toolset.tool_methods())
     assert len(tools) == 3
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {"mapping_suggest", "mapping_confirm", "mapping_list"}
 
 

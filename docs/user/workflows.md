@@ -2,7 +2,7 @@
 
 Step-by-step guides for the most common SDC Agents operations. SDC Agents are **design-time** tools: Workflow 1, building a model, is the primary use. They are not an operational ingest path; in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
 
-The snippets call toolset methods directly to show the data flow; in practice an ADK agent or an MCP client calls the same tools.
+The snippets call toolset methods directly to show the data flow; in practice an MCP client (or `sdc-agents run`) calls the same tools.
 
 ---
 
@@ -170,16 +170,16 @@ Cache root  : .sdc-cache
 Output dir  : ./output
 Audit path  : .sdc-cache/audit.jsonl
 
-Agents (9):
+Toolsets (9), each served with 'sdc-agents serve <toolset>':
   assembly         5 tools
   catalog          7 tools
-  distribution     5 tools
+  distribution     2 tools
   generator        3 tools
   introspect       6 tools
   knowledge        3 tools
   mapping          3 tools
   validation       3 tools
-  semantic_discovery 1 tools  (ADK-only)
+  vocabulary       5 tools
 
 Datasources (2):
   patient_csv          type=csv

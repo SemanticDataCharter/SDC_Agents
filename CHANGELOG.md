@@ -16,6 +16,55 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-19
+
+No agent framework: Google ADK is gone, with the paths 4.9.0 deprecated. A Vocabulary toolset builds a SKOS
+vocabulary from the terms certified in NVIDIA Auto Ontology, and a runner drives the toolsets with your own model
+when there is no MCP client.
+
+### Added
+- **The Vocabulary toolset** (`sdc-agents serve vocabulary`; `sdc-agents vocabulary ...` on the command line). It
+  reads the terms a company's people certified in an NVIDIA Auto Ontology deployment over its REST API (written
+  against v1.4.0's), with an API token, and nothing else: no datasource and no SDCStudio. Tools: `vocabulary_refresh`,
+  `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export`.
+  - Including a term mints its IRI from its name under `vocabulary.namespace`, a namespace you control, and only
+    from a certified name of a term that is not a placeholder. An IRI
+    never changes and is never reused: a rename changes `skos:prefLabel`, and a term exported before and now left
+    out or gone is exported with `owl:deprecated true`. The registry is `.sdc-cache/vocabulary/registry.json`.
+  - The export (`.sdc-cache/vocabulary/vocabulary.ttl`) is one `skos:ConceptScheme` with a `skos:Concept` per
+    included term: `prefLabel`, `altLabel` for each synonym, `definition`, `dct:modified`. No relations, no table
+    or column names, no SQL and no sample values.
+  - Seven checks before an export: certified and not a placeholder; under the namespace; linked IRIs resolve (none
+    are linked yet); no sample value in the definition unless a person cleared it; PII-tagged terms confirmed by a
+    person; valid Turtle under 10 MB; labels unique. Sample values are read only for the fourth: never stored,
+    logged or returned.
+  - What only a person does is a CLI command, not a tool, that shows the term and asks at a terminal:
+    `clear-definition`, `confirm-pii`, and `rebind` or `dismiss` (an Auto Ontology reset gives terms new ids; the
+    refresh lists candidates by name and tables). Until each missing term is rebound or dismissed, no new IRI is
+    minted and nothing is exported. Each confirmation is recorded with its time, and holds for the name and
+    definition it was given for. PII tags are read on the term and on its column and SQL attributes.
+- **`sdc-agents run`**, for a site with no MCP client: it starts the toolset servers named in `runner.toolsets` and
+  talks to them over MCP, so each keeps its own credentials, and drives them with the OpenAI-compatible chat
+  endpoint under `model:` (Ollama, vLLM, NVIDIA NIM, LM Studio, a hosted provider; nothing preconfigured). It asks
+  at the terminal before `assemble_model` (it publishes) or `settle_instance`, billed or not, and refuses them with
+  no terminal. Tool results, introspected sample values among them, go to that endpoint. It needs no extra package.
+- **`sdcstudio.billing: false`**, for an SDCStudio that does not bill:
+  `catalog_check_wallet` makes no call, and the servers' instructions say no credits are spent. `sdc-agents.sovereign.example.yaml` shows a sovereign SDCStudio with a local model.
+- `python -m sdc_agents`, the same as the `sdc-agents` command.
+
+### Removed
+- **Google ADK**, with everything 4.9.0 deprecated: the agent factories (`sdc_agents.agents`),
+  `Toolset.get_tools()`, the Semantic Discovery Agent (Vertex AI Search) and its `vertex-ai-search` extra, and
+  `sdc-agents serve --mcp`. `pip install sdc-agents` no longer installs `google-adk`, `opentelemetry-api` or
+  `joserfc`. An ADK agent connects to the toolset servers with ADK's own MCP client (docs/user/mcp-integration.md).
+- `docs/integrations/ADK_INTEGRATION.md` and its example.
+
+### Changed
+- A configuration file written for an earlier release still loads: `vertex_ai_search` and `sdcstudio.toolbox_url`
+  are ignored.
+- The `urllib3` and `pyasn1` security floors moved to the `bigquery` and `knowledge` extras, which are what pull
+  those packages in now.
+
 ## [4.9.0] - 2026-12-19
 
 Each toolset is served as its own MCP server, with no agent framework and no MCP SDK. The Google ADK paths are

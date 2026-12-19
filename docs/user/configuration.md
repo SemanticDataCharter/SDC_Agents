@@ -111,7 +111,7 @@ destinations:
 |---|---|---|---|---|
 | `base_url` | str | Yes | `https://sdcstudio.example.com` | SDCStudio base URL: Catalog API, Assembly API, Verifiable Settlement Layer |
 | `api_key` | str | No | `null` | SDCStudio API key: a build key (`sdcstudio_build_...`) from Settings, API Keys; a run key is refused on the REST API. An older `sdcs_` key made for your own tools works too. Needed by the Assembly Agent, by `settle_instance` and `catalog_check_wallet`; optional for the catalog (scopes results to the Modeler's project). |
-| `toolbox_url` | str | No | `null` | Ignored since 4.9.0, which removed the `toolbox` extra; accepted so existing files still load |
+| `billing` | bool | No | `true` | `false` for an SDCStudio that does not bill: `catalog_check_wallet` makes no call, and the servers say no credits are spent |
 | `default_library_project` | str | No | `null` | Default project for contextual component discovery (Assembly Agent) |
 
 ### `cache`
@@ -163,35 +163,43 @@ knowledge:
       path: "/data/ontologies/domain.ttl"
 ```
 
-### `vertex_ai_search`
+### `vocabulary`
 
-Vertex AI Search configuration for the Semantic Discovery Agent (ADK-native only, no MCP export). Requires `google-cloud-aiplatform` (`pip install sdc-agents[vertex-ai-search]`) and GCP Application Default Credentials.
+The Vocabulary toolset: which NVIDIA Auto Ontology deployment it reads, and the namespace its IRIs are minted under.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `enabled` | bool | No | `false` | Enable the Semantic Discovery Agent |
-| `data_store_id` | str | No | `null` | Vertex AI Search data store resource path |
-| `search_engine_id` | str | No | `null` | Vertex AI Search engine resource path (alternative to data_store_id) |
-| `filter` | str | No | `null` | Optional filter expression for search queries |
-| `max_results` | int | No | `10` | Maximum number of search results to return |
-
-When `enabled: true`, either `data_store_id` or `search_engine_id` must be provided.
-
-**Example:**
+| `auto_ontology.base_url` | str | For the toolset | — | The Auto Ontology deployment's web address; the API is under `/api` |
+| `auto_ontology.api_key` | str | For the toolset | — | An Auto Ontology API token (`auto_ontology_...`, made under the user menu, API Tokens), sent as `x-api-key`. Its owner needs catalog read, and model export to tell placeholder terms apart |
+| `auto_ontology.timeout_seconds` | float | No | `30` | Per request |
+| `namespace` | str | To include terms | `null` | An absolute `http(s)` IRI you control, ending in `/` or `#`, not under `semanticdatacharter.com` or `axius-sdc.com`. Fixed once an IRI is minted |
+| `language` | str | No | `en` | Language tag of labels and definitions |
+| `title` | str | No | `Vocabulary` | The concept scheme's title |
 
 ```yaml
-vertex_ai_search:
-  enabled: true
-  data_store_id: "projects/my-project/locations/global/collections/default_collection/dataStores/my-store"
-  max_results: 10
+vocabulary:
+  auto_ontology:
+    base_url: "http://localhost:3000"
+    api_key: "${AUTO_ONTOLOGY_TOKEN}"
+  namespace: "https://data.example.org/vocab/"
 ```
 
-**GCP Authentication:**
+### `model` and `runner`
 
-```bash
-gcloud auth application-default login
-# or set GOOGLE_APPLICATION_CREDENTIALS to a service account key file
-```
+The optional runner, `sdc-agents run`, for a site with no MCP client. No toolset reads these. Tool results, sample values from introspection among them, go to the model endpoint: use one you trust with that data.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `model.base_url` | str | For the runner | — | An OpenAI-compatible endpoint; the runner posts to `<base_url>/chat/completions` (Ollama `http://localhost:11434/v1`, vLLM, NVIDIA NIM, LM Studio, a hosted provider) |
+| `model.name` | str | For the runner | — | The model name the endpoint knows |
+| `model.api_key` | str | No | `null` | Sent as a Bearer token; optional for local servers |
+| `model.timeout_seconds` | float | No | `300` | Per model call |
+| `model.temperature` | float | No | `null` | Sent when set |
+| `runner.toolsets` | list | No | `[catalog, introspect, mapping, assembly, validation]` | The servers the runner starts |
+| `runner.max_steps` | int | No | `30` | Model calls per request before the runner stops |
+| `runner.confirm_spend` | bool | No | `true` | Ask at the terminal before `assemble_model` (it publishes) or `settle_instance`, billed or not; with no terminal the call is refused |
+
+Keys of removed features still load and are ignored: `vertex_ai_search` (removed in 4.10.0) and `sdcstudio.toolbox_url` (4.9.0).
 
 ### `datasources`
 
@@ -310,7 +318,7 @@ destinations:
     endpoint: "http://localhost:3030/sdc4/data"
 ```
 
-This enables Catalog discovery, Introspect from SQL and CSV, Mapping, sample-record Generation (from the CSV; the generator does not read SQL), local Validation (settlement uses the API key), and a development triplestore for `bootstrap_triplestore`. Add `knowledge:` and `sdcstudio.default_library_project` to enable the Knowledge and Assembly agents. Add `vertex_ai_search:` only for the deprecated Semantic Discovery Agent (ADK-only, removed in 4.10.0).
+This enables Catalog discovery, Introspect from SQL and CSV, Mapping, sample-record Generation (from the CSV; the generator does not read SQL), local Validation (settlement uses the API key), and a development triplestore for `bootstrap_triplestore`. Add `knowledge:` and `sdcstudio.default_library_project` to enable the Knowledge and Assembly agents.
 
 ---
 

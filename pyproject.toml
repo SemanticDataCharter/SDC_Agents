@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sdc-agents"
-version = "4.9.0"
+version = "4.10.0"
 description = "Purpose-scoped toolsets for SDC4 data operations, each served as an MCP server"
 readme = "README.md"
 license = "Apache-2.0"
@@ -15,7 +15,7 @@ authors = [
 maintainers = [
     { name = "Axius SDC, Inc.", email = "contact@axius-sdc.com" },
 ]
-keywords = ["sdc4", "semantic-data", "mcp", "agents", "xml", "rdf", "sparql", "data-modeling"]
+keywords = ["sdc4", "semantic-data", "mcp", "mcp-server", "agents", "xml", "rdf", "sparql", "data-modeling"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "License :: OSI Approved :: Apache Software License",
@@ -27,9 +27,6 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # google-adk serves only the deprecated agent factories and get_tools(); it goes in 4.10.0.
-    "google-adk>=2.14.0",  # CVE-2026-4810 (>=1.28.1); 2.14.0 is the first to allow the fixed opentelemetry-api
-    "opentelemetry-api>=1.45.1",  # Security: CVE-2026-114603 (transitive via google-adk)
     "click>=8",
     "pydantic>=2",
     "pyyaml>=6",
@@ -41,11 +38,8 @@ dependencies = [
     # Security floors for packages pulled in by the dependencies above
     # (pip-audit, 2026-11-15). Each is the lowest release fixing every advisory listed.
     "pymongo>=4.18.3",          # via motor: PYSEC-2026-4294..4297, CVE-2026-106435
-    "urllib3>=2.8.0",           # PYSEC-2026-4175..4177
     "certifi>=2026.10.18",      # via httpx: PYSEC-2026-4320
     "dnspython>=2.9.2",         # via pymongo: CVE-2026-114605, CVE-2026-128089
-    "joserfc>=1.7.6",           # CVE-2026-119283, CVE-2026-119284
-    "pyasn1>=0.6.5",            # CVE-2026-119194..119197
 ]
 
 [project.scripts]
@@ -70,17 +64,20 @@ dev = [
     # `pip install -e ".[dev]"` must be able to run them. Without this they
     # fail on a missing google.cloud and look like a code fault.
     "sdc-agents[bigquery]",
+    # The Vocabulary toolset's check 6 parses its Turtle with rdflib when it is installed.
+    "rdflib>=7",
 ]
 bigquery = [
     "google-cloud-bigquery>=3",
+    # Security floors for packages it pulls in (pip-audit, 2026-11-15)
+    "urllib3>=2.8.0",           # via requests: PYSEC-2026-4175..4177
+    "pyasn1>=0.6.5",            # via google-auth: CVE-2026-119194..119197
 ]
 knowledge = [
     "chromadb>=0.5",
     "pymupdf>=1.24",
     "python-docx>=1.1",
-]
-vertex-ai-search = [
-    "google-cloud-aiplatform>=1.52",
+    "urllib3>=2.8.0",           # via requests and kubernetes: PYSEC-2026-4175..4177
 ]
 
 [tool.hatch.build.targets.wheel]

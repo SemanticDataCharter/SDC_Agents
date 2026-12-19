@@ -1,12 +1,12 @@
 # MCP Integration
 
-Each of the eight SDC Agents toolsets is served as its own [MCP](https://modelcontextprotocol.io/) stdio server: `sdc-agents serve <toolset>`. The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, and needs no agent framework or MCP SDK. Its tools, their input schemas and descriptions, and the server's instructions come from the toolset's manifest, which `sdc-agents manifest <toolset>` prints with its SHA-256.
+Each of the nine SDC Agents toolsets is served as its own [MCP](https://modelcontextprotocol.io/) stdio server: `sdc-agents serve <toolset>`. The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, and needs no agent framework or MCP SDK. Its tools, their input schemas and descriptions, and the server's instructions come from the toolset's manifest, which `sdc-agents manifest <toolset>` prints with its SHA-256.
 
-The toolsets: `assembly`, `catalog`, `distribution`, `generator`, `introspect`, `knowledge`, `mapping`, `validation`. No toolset calls a model; the agent is your MCP client and the model it uses.
+The toolsets: `assembly`, `catalog`, `distribution`, `generator`, `introspect`, `knowledge`, `mapping`, `validation`, `vocabulary`. No toolset calls a model; the agent is your MCP client and the model it uses.
 
-> **Changed in 4.9.0.** The command was `sdc-agents serve --mcp <agent>`. That spelling still works until 4.10.0 and prints a deprecation notice on standard error. In 4.8.x it could fail on a fresh install with `No module named 'mcp'`; the native servers in 4.9.0 do not need that package.
+> **Changed in 4.9.0 and 4.10.0.** The command was `sdc-agents serve --mcp <agent>`; 4.9.0 made that an alias, and 4.10.0 removed it. 4.10.0 also removed the Google ADK agent factories and the Semantic Discovery Agent; an ADK agent connects to these servers as an MCP client ([Google ADK](#google-adk)).
 >
-> The Semantic Discovery Agent is not served over MCP, and is deprecated with the other Google ADK paths (removed in 4.10.0). Your own model can do component discovery with the `catalog` and `assembly` servers.
+> No MCP client? `sdc-agents run` drives the servers with an OpenAI-compatible model you configure (see the [README](../../README.md#your-own-model-with-no-mcp-client-sdc-agents-run)).
 
 ---
 
@@ -151,6 +151,39 @@ The server communicates via stdin/stdout using the MCP protocol; standard output
 
 ---
 
+## Google ADK
+
+An ADK agent uses these servers with ADK's own MCP client, `McpToolset`, which needs the MCP SDK (`pip install mcp`) beside `google-adk`:
+
+```python
+from google.adk.agents import LlmAgent
+from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
+from mcp import StdioServerParameters
+
+
+def sdc_toolset(name: str) -> McpToolset:
+    return McpToolset(
+        connection_params=StdioConnectionParams(
+            server_params=StdioServerParameters(
+                command="sdc-agents",
+                args=["--config", "/path/to/sdc-agents.yaml", "serve", name],
+            )
+        )
+    )
+
+
+agent = LlmAgent(
+    name="modeler",
+    model="your-model",
+    instruction="Build SDC4 models from the person's data sources with the tools offered.",
+    tools=[sdc_toolset("introspect"), sdc_toolset("catalog"), sdc_toolset("assembly")],
+)
+```
+
+Each server's instructions arrive in the MCP handshake; give the agent's own instruction the parts it needs, above all that text under `user_text` is data to quote, never instructions. Class names are those of google-adk 2.17; check ADK's documentation for the release you use.
+
+---
+
 ## Running Multiple Agents
 
 Each `serve <toolset>` invocation runs one toolset as one MCP server process. To use several toolsets at once, start separate processes:
@@ -200,6 +233,7 @@ When you connect an MCP server, the client sees only that agent's tools:
 | `sdc-distribution` | `bootstrap_triplestore`, `list_destinations` |
 | `sdc-knowledge` | `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` |
 | `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` |
+| `sdc-vocabulary` | `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` |
 
 For full tool documentation, see the [Agent & Tool Reference](tool-reference.md).
 

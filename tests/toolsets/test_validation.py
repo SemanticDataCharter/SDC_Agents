@@ -284,8 +284,8 @@ async def test_audit_logged_and_token_redacted(validation_config, output_dir, sc
 
 async def test_get_tools_returns_three(validation_config):
     toolset = _toolset(validation_config)
-    tools = await toolset.get_tools()
-    assert {t.name for t in tools} == {"validate_instance", "settle_instance", "validate_batch"}
+    tools = list(toolset.tool_methods())
+    assert set(tools) == {"validate_instance", "settle_instance", "validate_batch"}
 
 
 async def test_the_production_storage_pointer_is_followed_without_the_api_key(

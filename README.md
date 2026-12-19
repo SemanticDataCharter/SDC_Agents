@@ -12,10 +12,10 @@
 
 ## What is SDC Agents?
 
-SDC Agents is an open-source suite of **eight purpose-scoped toolsets** for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. Each toolset is served as its own [MCP](https://modelcontextprotocol.io/) server over stdio, so the agent is whatever MCP client you run (Claude Desktop, Claude Code, Cursor, an IDE, your own code) with whatever model it uses. No toolset calls a model. The toolsets:
+SDC Agents is an open-source suite of **nine purpose-scoped toolsets** for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. Each toolset is served as its own [MCP](https://modelcontextprotocol.io/) server over stdio, so the agent is whatever MCP client you run (Claude Desktop, Claude Code, Cursor, an IDE, your own code) with whatever model it uses, or the built-in runner (`sdc-agents run`) with a model you choose. No toolset calls a model. The toolsets:
 
 1. **Introspect structure.** Read the structure of SQL databases, BigQuery, MongoDB collections, CSV and JSON files (read-only; sample values go back to the caller but are stripped from the cache and audit log).
-2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge).
+2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge), and turn the terms the customer certified in [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) into a SKOS vocabulary with permanent IRIs (Vocabulary).
 3. **Suggest mappings.** Rank published SDC4 components for each column by type compatibility and name similarity.
 4. **Assemble models.** Find reusable catalog components, propose a Cluster hierarchy, and call SDCStudio's Assembly API, which creates any new components and **publishes** the data model.
 
@@ -25,11 +25,11 @@ The instance tools (Generator and Validation agents) produce **sample records fo
 
 Each toolset is its own server process with a narrowly scoped set of tools, its own credentials, auditable activity, and enforced isolation boundaries. No server can reach across scope boundaries: a compromised or misbehaving one has a blast radius limited to its purpose.
 
-> **Moving from the ADK agent factories.** 4.9.0 deprecates the Google ADK agent factories (`create_<name>_agent()`), `Toolset.get_tools()` and the Semantic Discovery Agent; 4.10.0 removes them with the dependency on ADK. Serve the toolsets over MCP instead. ADK users can connect an ADK agent to these servers with ADK's own MCP client.
+> **No agent framework.** 4.10.0 removed the Google ADK agent factories, `Toolset.get_tools()` and the Semantic Discovery Agent, with the dependency on ADK (deprecated in 4.9.0). Serve the toolsets over MCP; an ADK agent connects to them with ADK's own MCP client (see [MCP Integration](docs/user/mcp-integration.md#google-adk)).
 
 ---
 
-## Architecture: Eight Toolsets
+## Architecture: Nine Toolsets
 
 | Toolset (`sdc-agents serve <name>`) | Purpose | Network | Datasource Access |
 |---|---|---|---|
@@ -41,6 +41,7 @@ Each toolset is its own server process with a narrowly scoped set of tools, its 
 | **Distribution Agent** | Load SDC4 ontologies and schema RDF into a development triplestore; check destination connectivity | Configured destinations only | None |
 | **Knowledge Agent** | Index customer context (CSV, JSON, TTL, Markdown, PDF, DOCX) into a local vector store | None | Read-only (files) |
 | **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, assemble and publish models through the Assembly API | HTTPS (Assembly API) | None |
+| **Vocabulary** | Read the terms certified in NVIDIA Auto Ontology, mint a permanent IRI for each included term, check them, and export a SKOS vocabulary | The configured Auto Ontology deployment only | None |
 
 ### Security Principles
 
@@ -111,9 +112,11 @@ See [docs/dev/SDC_AGENTS_PRD.md](docs/dev/SDC_AGENTS_PRD.md) for the full API co
 
 ### Installation
 
-Install SDC Agents in **its own environment**. Until 4.10.0 it still depends on
-`google-adk`, for the deprecated agent factories only, and ADK's pins can clash
-with other packages.
+```bash
+pip install sdc-agents
+```
+
+To work on SDC Agents itself:
 
 ```bash
 conda env create -f environment.yml
@@ -180,7 +183,7 @@ Environment variables use `${VAR}` syntax. Missing variables cause an immediate 
 Each toolset is one MCP stdio server:
 
 ```bash
-# assembly, catalog, distribution, generator, introspect, knowledge, mapping or validation
+# assembly, catalog, distribution, generator, introspect, knowledge, mapping, validation or vocabulary
 sdc-agents serve catalog
 sdc-agents --config path/to/sdc-agents.yaml serve introspect
 ```
@@ -204,9 +207,69 @@ Configure one entry per toolset in your MCP client, for example in Claude Deskto
 ```
 
 Each server lists only its own tools and tells the client how to use them (its MCP
-instructions). `sdc-agents serve --mcp <toolset>`, the earlier spelling, still works
-until 4.10.0 and warns. See [MCP Integration](docs/user/mcp-integration.md) for every
+instructions). See [MCP Integration](docs/user/mcp-integration.md) for every
 client, Docker, and running several servers at once.
+
+### Your own model, with no MCP client (`sdc-agents run`)
+
+For a site with no MCP client (an air-gapped install, or someone using a local model), the
+runner is a small agent loop that starts the toolset servers and talks to them over MCP, as any
+client would, so each keeps its own credentials. It drives them with one OpenAI-compatible
+chat endpoint you configure; nothing is preconfigured to a provider:
+
+```yaml
+model:
+  base_url: "http://localhost:11434/v1"   # Ollama; or vLLM, NVIDIA NIM, LM Studio, a hosted provider
+  name: "qwen2.5:7b-instruct"
+  api_key: "${MODEL_API_KEY}"             # optional for local servers
+runner:
+  toolsets: [catalog, introspect, mapping, assembly, validation]
+```
+
+```bash
+sdc-agents run "Build a model for the orders table in warehouse"   # one request
+sdc-agents run                                                     # requests from the terminal
+```
+
+The runner asks at the terminal before `assemble_model` (it publishes, and a published component
+never changes) and `settle_instance`, billed or not, and refuses them when there is no terminal.
+Tool results go to the model endpoint you configure, sample values from introspection among
+them: point it at a model you trust with that data. Against an SDCStudio that does not bill,
+set `sdcstudio.billing: false`: the wallet check makes no call and the servers say no credits
+are spent. [`sdc-agents.sovereign.example.yaml`](sdc-agents.sovereign.example.yaml) puts both
+together.
+
+### A vocabulary from NVIDIA Auto Ontology
+
+The Vocabulary toolset reads the terms a company's people certified in an
+[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) deployment
+and gives each term you include a permanent IRI under a namespace you control. It is written
+against v1.4.0's REST API:
+
+```yaml
+vocabulary:
+  auto_ontology:
+    base_url: "http://localhost:3000"
+    api_key: "${AUTO_ONTOLOGY_TOKEN}"      # an Auto Ontology API token
+  namespace: "https://data.example.org/vocab/"
+  language: "en"
+```
+
+```bash
+sdc-agents vocabulary refresh                 # read the terms
+sdc-agents vocabulary list --show candidates  # certified, not yet included
+sdc-agents vocabulary include <term id> ...   # mints IRIs, which never change
+sdc-agents vocabulary check
+sdc-agents vocabulary export                  # .sdc-cache/vocabulary/vocabulary.ttl (SKOS)
+```
+
+IRIs are minted only from certified names of terms that are not placeholders. Names,
+definitions and certification stay Auto Ontology's: edit them there. No table or column name,
+SQL or sample value is exported, and sample values are never stored. A definition that quotes a
+sample value, a PII-tagged term, and a term recompiled under a new id after an Auto Ontology
+reset each wait for a person (`sdc-agents vocabulary clear-definition`, `confirm-pii`, `rebind`,
+`dismiss`). Those are not MCP tools: each shows the term and asks at a terminal. The other steps
+are the `vocabulary` MCP server's tools.
 
 ### Manifests
 
@@ -239,7 +302,7 @@ sdc-agents audit show --audit-path ./logs/audit.jsonl  # custom path
 
 ### Docker
 
-A single image serves all eight toolsets. Select the toolset at runtime with `SDC_AGENT`:
+A single image serves all nine toolsets. Select the toolset at runtime with `SDC_AGENT`:
 
 ```bash
 # Serve one toolset as an MCP server
@@ -358,6 +421,7 @@ code at every log level; the reason, which can quote the source value, only at
 | **Phase 5** | Knowledge Agent + Component Assembly Agent | **Complete** |
 | **Phase 5.5** | PDF/DOCX Knowledge Sources + Semantic Discovery Agent | **Complete** |
 | **Phase 6** | ADK ecosystem contributions (`adk-sparql-tools`, Integration Page) | **Complete** |
+| **Phase 7** | MCP-native servers, no agent framework (4.9.0, 4.10.0); the runner; the Vocabulary toolset | **Complete** |
 
 ### What's Implemented
 
@@ -382,11 +446,11 @@ code at every log level; the reason, which can quote the source value, only at
 
 **AssemblyToolset** (5 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model (synchronously when every component is reused, as a background task when some must be created)
 
-**SemanticDiscoveryToolset** (1 tool, ADK-only; deprecated, removed in 4.10.0): `vertex_ai_search`
+**VocabularyToolset** (5 tools): `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` — reads NVIDIA Auto Ontology's REST API only; an IRI registry in `.sdc-cache/vocabulary/`; SKOS Turtle export after seven checks
 
-**Agent factories** (deprecated, removed in 4.10.0): one `create_<name>_agent()` per toolset in `sdc_agents.agents`, for Google ADK
+**Runner** (`sdc-agents run`): an MCP client of the toolset servers driven by one OpenAI-compatible chat endpoint
 
-**8 served toolsets with 32 disjoint tools** (plus the deprecated Semantic Discovery) — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
+**9 toolsets with 37 disjoint tools** — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
 
 **Consumer-first**: all tests use `httpx.MockTransport` — zero live SDCStudio, Fuseki, or Neo4j dependency
 
@@ -397,7 +461,7 @@ code at every log level; the reason, which can quote the source value, only at
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
 - **[Form2SDCTemplate](https://github.com/SemanticDataCharter/Form2SDCTemplate)** — PDF/DOCX to SDC template conversion
-- **[Google ADK](https://google.github.io/adk-docs/)** — Agent Development Kit; its own MCP client can drive these servers
+- **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; the Vocabulary toolset reads its certified terms
 
 ---
 

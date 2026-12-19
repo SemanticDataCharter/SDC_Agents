@@ -1,6 +1,6 @@
 # SDC Agents User Documentation
 
-SDC Agents is an open-source suite of eight purpose-scoped toolsets, each served as its own MCP server and driven by whatever MCP client and model you use, for **design time**: they read a customer's existing data sources (SQL databases, BigQuery, MongoDB collections, CSV and JSON files) and help build SDC4 model components and models in SDCStudio.
+SDC Agents is an open-source suite of nine purpose-scoped toolsets, each served as its own MCP server and driven by whatever MCP client and model you use, for **design time**: they read a customer's existing data sources (SQL databases, BigQuery, MongoDB collections, CSV and JSON files) and help build SDC4 model components and models in SDCStudio.
 
 For installation and quick start, see the [README](../../README.md#quick-start).
 
@@ -28,16 +28,16 @@ The primary path: from a data source to a published model in SDCStudio.
    (structure only)
              │
              │      ┌────────────────────┐   ┌──────────────────────────┐
-             │      │ Catalog Agent      │   │ Semantic Discovery Agent │
-             │      │ (7 tools)          │   │ (1 tool, ADK-only)       │
-             │      │ published models   │   │ Vertex AI Search         │
+             │      │ Catalog Agent      │   │ Vocabulary (5 tools)     │
+             │      │ (7 tools)          │   │ certified terms from     │
+             │      │ published models   │   │ NVIDIA Auto Ontology     │
              │      └─────────┬──────────┘   └──────────────────────────┘
              │                ▼
              │      .sdc-cache/schemas/
              ├────────────────┤
              ▼                ▼
    ┌────────────────────┐   ┌──────────────────────────────┐
-   │ Mapping Agent      │   │ Assembly Agent (4 tools)     │
+   │ Mapping Agent      │   │ Assembly Agent (5 tools)     │
    │ (3 tools)          │   │ discover reusable components,│
    │ column → component │   │ propose Cluster hierarchy,   │
    │ suggestions        │   │ select contextual components,│
@@ -49,7 +49,7 @@ The primary path: from a data source to a published model in SDCStudio.
 ```
 
 1. **Introspect** the source. Only structure reaches the cache and the audit log; sample values go back to the caller and nowhere else.
-2. **Gather context.** The Knowledge Agent indexes the customer's own documents for `query_knowledge`; the Semantic Discovery Agent searches a Vertex AI Search data store. Their answers inform the conversation; no tool feeds them into assembly automatically.
+2. **Gather context.** The Knowledge Agent indexes the customer's own documents for `query_knowledge`; the Vocabulary toolset turns the terms the customer certified in NVIDIA Auto Ontology into a SKOS vocabulary with permanent IRIs. Their answers inform the conversation; no tool feeds them into assembly automatically.
 3. **Suggest mappings.** `mapping_suggest` ranks components of a cached published model for each column by type compatibility and name similarity; `mapping_confirm` saves the chosen mapping.
 4. **Assemble.** `discover_components` searches the published catalog for reusable components, `propose_cluster_hierarchy` arranges matches (and unmatched columns, as components to create) into Clusters, and `assemble_model` posts the tree to the Assembly API. SDCStudio **publishes** the model: synchronously when every component is reused, or as a background task when new components must be created.
 
@@ -76,7 +76,7 @@ Each agent communicates through **files on disk** (the `.sdc-cache/` directory a
 
 ## Security Model
 
-1. **No agent has both datasource access and network access.** The Introspect Agent reads your data but has no network. The Catalog, Validation and Assembly Agents access SDCStudio but never touch your datasources. The Semantic Discovery Agent accesses GCP Vertex AI Search but never touches datasources. The Generator reads a datasource file but has no network.
+1. **No agent has both datasource access and network access.** The Introspect Agent reads your data but has no network. The Catalog, Validation and Assembly Agents access SDCStudio but never touch your datasources. The Vocabulary toolset reads only the Auto Ontology deployment you configure, never your datasources. The Generator reads a datasource file but has no network.
 2. **Read-only datasource access.** SQL queries are restricted to a single SELECT on a read-only connection. CSV and JSON files are read, never modified. MongoDB access uses `find()` only.
 3. **Append-only audit log.** Every tool call is logged to `.sdc-cache/audit.jsonl` with agent name, tool name, inputs, outputs, timestamp, and duration. Credentials are automatically redacted.
 
@@ -112,7 +112,7 @@ The cache root defaults to `.sdc-cache` but is configurable via the `cache.root`
 | Document | Description |
 |---|---|
 | **[Configuration Reference](configuration.md)** | All config fields, annotated YAML, environment variable substitution, working examples |
-| **[Agent & Tool Reference](tool-reference.md)** | All 32 tools across 8 toolsets — parameters, return shapes, access scopes |
+| **[Agent & Tool Reference](tool-reference.md)** | All 37 tools across 9 toolsets — parameters, return shapes, access scopes |
 | **[MCP Integration](mcp-integration.md)** | Serve each toolset as an MCP server for Claude Desktop, Claude Code, Cursor, and generic stdio clients |
 | **[Common Workflows](workflows.md)** | Step-by-step guides: building a model from a datasource, testing it with sample records, audit troubleshooting, development triplestore |
 

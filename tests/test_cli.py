@@ -23,22 +23,22 @@ def test_main_help():
 
 
 def test_serve_help():
-    """serve --help exits 0 and mentions --mcp option."""
+    """serve --help exits 0 and names the toolsets."""
     result = CliRunner().invoke(main, ["serve", "--help"])
     assert result.exit_code == 0
-    assert "--mcp" in result.output
+    assert "TOOLSET" in result.output and "validation" in result.output
 
 
 def test_serve_invalid_agent():
-    """serve --mcp nonexistent exits non-zero with error."""
-    result = CliRunner().invoke(main, ["serve", "--mcp", "nonexistent"])
+    """serve nonexistent exits non-zero with error."""
+    result = CliRunner().invoke(main, ["serve", "nonexistent"])
     assert result.exit_code != 0
     assert "nonexistent" in result.output
 
 
 def test_serve_lists_valid_agents():
     """Error message for invalid agent includes valid agent names."""
-    result = CliRunner().invoke(main, ["serve", "--mcp", "bogus"])
+    result = CliRunner().invoke(main, ["serve", "bogus"])
     assert result.exit_code != 0
     for name in (
         "assembly",
@@ -159,7 +159,7 @@ def test_info_loads_config():
     assert "knowledge" in result.output
     assert "assembly" in result.output
     assert "test_triplestore" in result.output or "test_archive" in result.output
-    assert "Toolsets (8)" in result.output
+    assert "Toolsets (9)" in result.output
     assert "distribution     2 tools" in result.output
 
 
