@@ -8,7 +8,6 @@ import json
 import subprocess
 import sys
 import textwrap
-import warnings
 from pathlib import Path
 
 import httpx
@@ -304,23 +303,13 @@ def test_serve_refuses_semantic_discovery():
     assert "Unknown toolset" in result.output
 
 
-def test_serve_mcp_is_a_deprecated_alias(monkeypatch, tmp_path):
-    served = []
-    monkeypatch.setattr("sdc_agents.mcp_server.serve_stdio", lambda n, c: served.append(n))
-    cfg = tmp_path / "c.yaml"
-    cfg.write_text("sdcstudio:\n  base_url: https://x.test\n")
-    result = CliRunner().invoke(main, ["--config", str(cfg), "serve", "--mcp", "catalog"])
-    assert result.exit_code == 0, result.output
-    assert served == ["catalog"]
-    assert "deprecated" in result.output and "sdc-agents serve catalog" in result.output
-
-
-def test_serve_refuses_two_different_toolsets():
-    result = CliRunner().invoke(main, ["serve", "catalog", "--mcp", "mapping"])
+def test_the_old_serve_mcp_spelling_is_gone():
+    result = CliRunner().invoke(main, ["serve", "--mcp", "catalog"])
     assert result.exit_code != 0
+    assert "--mcp" in result.output
 
 
-# --- Without ADK and without the MCP SDK ---
+# --- No agent framework and no MCP SDK ---
 
 _BLOCKED = textwrap.dedent("""
     import importlib.abc, sys
@@ -338,7 +327,7 @@ _BLOCKED = textwrap.dedent("""
 
 
 @pytest.mark.parametrize("name", sorted(TOOLSETS))
-def test_each_toolset_serves_without_adk_or_the_mcp_sdk(tmp_path, name):
+def test_each_toolset_serves_without_an_agent_framework_or_the_mcp_sdk(tmp_path, name):
     cfg = tmp_path / "c.yaml"
     cfg.write_text(
         "sdcstudio:\n  base_url: https://sdcstudio.test.local\n"
@@ -376,58 +365,6 @@ def test_each_toolset_serves_without_adk_or_the_mcp_sdk(tmp_path, name):
     if name in calls:
         assert "isError" not in answers[2]["result"]
         assert json.loads(answers[2]["result"]["content"][0]["text"]) == []
-
-
-# --- The deprecated ADK paths still work, and warn ---
-
-
-def test_a_factory_warns_and_still_builds_its_agent(tmp_path):
-    from sdc_agents.agents.catalog import create_catalog_agent
-
-    with pytest.warns(DeprecationWarning, match="create_catalog_agent.*4\\.10\\.0"):
-        agent = create_catalog_agent(_config(tmp_path))
-    import asyncio
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        tools = asyncio.run(agent.tools[0].get_tools())
-    assert [t.name for t in tools] == list(
-        manifest("catalog")["tools"][i]["name"] for i in range(7)
-    )
-
-
-def test_get_tools_warns_and_honours_tool_filter(tmp_path):
-    from sdc_agents.toolsets.catalog import CatalogToolset
-
-    toolset = CatalogToolset(
-        config=_config(tmp_path),
-        http_client=httpx.AsyncClient(),
-        tool_filter=["catalog_get_schema"],
-    )
-    import asyncio
-
-    with pytest.warns(DeprecationWarning, match="get_tools"):
-        tools = asyncio.run(toolset.get_tools())
-    assert [t.name for t in tools] == ["catalog_get_schema"]
-    assert list(toolset.tool_methods()) == ["catalog_get_schema"]
-
-
-def test_a_toolset_is_still_accepted_by_an_adk_agent(tmp_path):
-    """Until 4.10.0, LlmAgent(tools=[SomeToolset(...)]) keeps working."""
-    from google.adk.agents import LlmAgent
-
-    from sdc_agents.toolsets.catalog import CatalogToolset
-
-    agent = LlmAgent(
-        name="catalog",
-        model="gemini-2.0-flash",
-        tools=[CatalogToolset(config=_config(tmp_path), http_client=httpx.AsyncClient())],
-    )
-    import asyncio
-
-    with pytest.warns(DeprecationWarning):
-        tools = asyncio.run(agent.tools[0].get_tools())
-    assert len(tools) == 7
 
 
 # --- Ordinary failures reach the model with their message ---

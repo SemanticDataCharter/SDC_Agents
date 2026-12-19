@@ -46,10 +46,10 @@ class SDCStudioConfig(BaseModel):
 
     base_url: str = "https://sdcstudio.axius-sdc.com"
     api_key: Optional[str] = None  # SDCStudio API key (settlement, assembly, wallet)
-    # Read by nothing since the toolbox extra was removed (4.9.0); accepted so existing
-    # configuration files still load.
-    toolbox_url: Optional[str] = None
     default_library_project: Optional[str] = None  # Default project for contextual components
+    # False for an SDCStudio that does not bill (a sovereign install, say): the wallet
+    # check makes no call and says billing is not used, and the servers say no credits are spent.
+    billing: bool = True
 
 
 class CacheConfig(BaseModel):
@@ -107,24 +107,6 @@ class OutputConfig(BaseModel):
     formats: list[str] = Field(default_factory=lambda: ["xml"])
 
 
-class VertexAiSearchConfig(BaseModel):
-    """Vertex AI Search configuration for semantic component discovery."""
-
-    enabled: bool = False
-    data_store_id: Optional[str] = None
-    search_engine_id: Optional[str] = None
-    filter: Optional[str] = None
-    max_results: int = 10
-
-    @model_validator(mode="after")
-    def check_store_or_engine(self) -> "VertexAiSearchConfig":
-        if self.enabled and not self.data_store_id and not self.search_engine_id:
-            raise ValueError(
-                "vertex_ai_search requires data_store_id or search_engine_id when enabled"
-            )
-        return self
-
-
 class KnowledgeSourceConfig(BaseModel):
     """A single knowledge source definition."""
 
@@ -140,8 +122,94 @@ class KnowledgeConfig(BaseModel):
     sources: Dict[str, KnowledgeSourceConfig] = Field(default_factory=dict)
 
 
+_RESERVED_NAMESPACE_HOSTS = ("semanticdatacharter.com", "axius-sdc.com")
+_IRI_FORBIDDEN = re.compile(r'[\x00-\x20<>"{}|^`\\]')
+_LANGUAGE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
+
+
+def check_namespace(namespace: str) -> str:
+    """A vocabulary namespace the user controls: absolute http(s), ending in / or #."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(namespace)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"vocabulary.namespace must be an absolute http(s) IRI: {namespace!r}")
+    if not namespace.endswith(("/", "#")):
+        raise ValueError(f"vocabulary.namespace must end with / or #: {namespace!r}")
+    if _IRI_FORBIDDEN.search(namespace):
+        raise ValueError(f"vocabulary.namespace has a character an IRI cannot hold: {namespace!r}")
+    host = parts.hostname.lower()
+    for reserved in _RESERVED_NAMESPACE_HOSTS:
+        if host == reserved or host.endswith("." + reserved):
+            raise ValueError(
+                f"vocabulary.namespace must be one you control, not under {reserved}: "
+                f"{namespace!r}"
+            )
+    return namespace
+
+
+class AutoOntologyConfig(BaseModel):
+    """Where the Vocabulary toolset reads certified terms: an NVIDIA Auto Ontology deployment."""
+
+    base_url: str  # the deployment's web address; the API is under <base_url>/api
+    api_key: str  # an Auto Ontology API token (auto_ontology_...), sent as x-api-key
+    timeout_seconds: float = 30.0
+
+
+class VocabularyConfig(BaseModel):
+    """The vocabulary built from certified Auto Ontology terms."""
+
+    auto_ontology: Optional[AutoOntologyConfig] = None
+    #: The namespace your IRIs are minted under; one you control. Fixed once an IRI is minted.
+    namespace: Optional[str] = None
+    #: The language tag of the labels and definitions.
+    language: str = "en"
+    #: The concept scheme's title.
+    title: str = "Vocabulary"
+
+    @model_validator(mode="after")
+    def _check(self) -> "VocabularyConfig":
+        if self.namespace is not None:
+            check_namespace(self.namespace)
+        if not _LANGUAGE.fullmatch(self.language):
+            raise ValueError(f"vocabulary.language must be a language tag: {self.language!r}")
+        return self
+
+
+class ModelConfig(BaseModel):
+    """The model the optional runner (``sdc-agents run``) talks to: one OpenAI-compatible chat
+    endpoint (Ollama, vLLM, NVIDIA NIM, LM Studio, a hosted provider). No toolset calls it."""
+
+    base_url: (
+        str  # e.g. http://localhost:11434/v1; the runner posts to <base_url>/chat/completions
+    )
+    name: str  # the model name the endpoint knows, e.g. qwen2.5:7b-instruct
+    api_key: Optional[str] = None  # optional for local servers; sent as a Bearer token
+    timeout_seconds: float = 300.0
+    temperature: Optional[float] = None
+
+
+class RunnerConfig(BaseModel):
+    """Settings of the optional runner, for people with no MCP client."""
+
+    #: The toolset servers the runner starts and offers to the model.
+    toolsets: list[str] = Field(
+        default_factory=lambda: ["catalog", "introspect", "mapping", "assembly", "validation"]
+    )
+    #: Model calls allowed for one request before the runner stops and says so.
+    max_steps: int = Field(default=30, ge=1, le=500)
+    #: Ask the person at the terminal before assemble_model (it publishes) or settle_instance,
+    #: whether or not the SDCStudio bills.
+    confirm_spend: bool = True
+
+
 class SDCAgentsConfig(BaseModel):
-    """Top-level configuration for SDC Agents."""
+    """Top-level configuration for SDC Agents.
+
+    Keys this release does not know are ignored, so a file written for an earlier release
+    still loads: ``vertex_ai_search`` (the Semantic Discovery Agent, removed in 4.10.0) and
+    ``sdcstudio.toolbox_url`` (the toolbox extra, removed in 4.9.0).
+    """
 
     sdcstudio: SDCStudioConfig = Field(default_factory=SDCStudioConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
@@ -150,7 +218,9 @@ class SDCAgentsConfig(BaseModel):
     output: OutputConfig = Field(default_factory=OutputConfig)
     destinations: Dict[str, DestinationConfig] = Field(default_factory=dict)
     knowledge: KnowledgeConfig = Field(default_factory=KnowledgeConfig)
-    vertex_ai_search: VertexAiSearchConfig = Field(default_factory=VertexAiSearchConfig)
+    vocabulary: VocabularyConfig = Field(default_factory=VocabularyConfig)
+    model: Optional[ModelConfig] = None
+    runner: RunnerConfig = Field(default_factory=RunnerConfig)
 
 
 def load_config(path: str | Path) -> SDCAgentsConfig:

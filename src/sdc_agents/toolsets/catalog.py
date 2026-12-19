@@ -244,6 +244,23 @@ class CatalogToolset(Toolset):
         """
         start = time.monotonic()
 
+        if not self._config.sdcstudio.billing:
+            result = {
+                "billing": False,
+                "notice": (
+                    "Billing is not used with this SDCStudio (sdcstudio.billing: false): there is "
+                    "no wallet to check, and nothing is charged."
+                ),
+            }
+            self._audit.log(
+                agent="catalog",
+                tool="catalog_check_wallet",
+                inputs={},
+                outputs=result,
+                start_time=start,
+            )
+            return result
+
         if not self._config.sdcstudio.api_key:
             raise ValueError(
                 "API key required for wallet check. " "Set sdcstudio.api_key in your config."

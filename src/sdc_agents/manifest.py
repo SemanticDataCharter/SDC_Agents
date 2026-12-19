@@ -26,6 +26,7 @@ TOOLSETS: dict[str, tuple[str, str]] = {
     "knowledge": ("sdc_agents.toolsets.knowledge", "KnowledgeToolset"),
     "mapping": ("sdc_agents.toolsets.mapping", "MappingToolset"),
     "validation": ("sdc_agents.toolsets.validation", "ValidationToolset"),
+    "vocabulary": ("sdc_agents.toolsets.vocabulary", "VocabularyToolset"),
 }
 
 

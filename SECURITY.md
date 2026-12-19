@@ -22,6 +22,7 @@ Pin at or above these versions to guarantee a known-CVE-patched dependency surfa
 | Pin | Floor | Reason |
 | --- | --- | --- |
 | `sdc-agents` | `>=4.4.0` | Floors `google-adk>=1.28.1` — CVE-2026-4810 (CRITICAL: code injection + missing authentication in google-adk; fixed in 1.28.1). |
+| `sdc-agents` | `>=4.10.0` | No longer depends on `google-adk` or `opentelemetry-api` at all. |
 
 Security-conscious and sovereign deployments should pin **`sdc-agents>=4.4.0`**.
 
@@ -31,7 +32,7 @@ Security-conscious and sovereign deployments should pin **`sdc-agents>=4.4.0`**.
 
 ### Agent Isolation
 
-SDC Agents enforces strict isolation between its nine agents. Each agent is an ADK `LlmAgent` with a narrowly scoped `BaseToolset`:
+SDC Agents enforces strict isolation between its nine toolsets. Each is served as its own MCP server process with a narrowly scoped set of tools and only its own credentials:
 
 | Agent | Network Access | Datasource Access | File Writes |
 |---|---|---|---|
@@ -40,10 +41,10 @@ SDC Agents enforces strict isolation between its nine agents. Each agent is an A
 | Mapping | None | None | `.sdc-cache/mappings/` |
 | Generator | None | Read-only CSV/JSON files (from config) | Output directory |
 | Validation | HTTPS to SDCStudio: public catalog (schemas); settlement (token auth) | None | Output directory, `.sdc-cache/schemas/` |
-| Distribution | Configured destinations only (dev triplestore) | None | None locally; writes to configured destinations (filesystem destinations only via the deprecated package tools) |
+| Distribution | Configured destinations only (dev triplestore) | None | None locally; writes to configured destinations |
 | Knowledge | None | Read-only (configured knowledge files) | `.sdc-cache/knowledge/` (vector store) |
 | Assembly | HTTPS to SDCStudio Assembly API and catalog (token auth) | None | None |
-| Semantic Discovery (ADK-only) | GCP Vertex AI Search | None | None |
+| Vocabulary | The configured NVIDIA Auto Ontology deployment only (token auth) | None | `.sdc-cache/vocabulary/` (no sample values) |
 
 **Critical invariant**: No agent has both datasource access and network access. The Introspect Agent reads customer data but cannot make network calls. The Validation and Assembly Agents make API calls but cannot read customer datasources.
 

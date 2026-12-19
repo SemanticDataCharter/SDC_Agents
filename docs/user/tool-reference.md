@@ -1,6 +1,6 @@
 # Agent & Tool Reference
 
-SDC Agents provides 32 tools across 8 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
+SDC Agents provides 37 tools across 9 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
 
 The agents are **design-time** tools for building models in SDCStudio. Introspect, Knowledge, Catalog, Mapping and Assembly do the design work. Generator and Validation produce and check **sample records for testing a model**. They are not an operational ingest path: in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
 
@@ -18,6 +18,7 @@ The agents are **design-time** tools for building models in SDCStudio. Introspec
 | **Knowledge** | 3 | None | Read-only (files) |
 | **Mapping** | 3 | None | None (cache only) |
 | **Validation** | 3 | HTTPS (public catalog for schemas; settlement, token auth) | None |
+| **Vocabulary** | 5 | The configured NVIDIA Auto Ontology deployment | None |
 
 ---
 
@@ -699,18 +700,56 @@ The Assembly API **publishes** the model (decision D4 in [COMPONENT_ASSEMBLY_DES
 
 ---
 
-## Semantic Discovery Agent (ADK-only, deprecated)
+## Vocabulary
 
-> **Deprecated in 4.9.0, removed in 4.10.0** with the dependency on Google ADK. It is not served over MCP. Component discovery is work your own model can do with the `catalog` and `assembly` servers.
+Reads the terms certified in an NVIDIA Auto Ontology deployment (`vocabulary.auto_ontology`) and builds a SKOS vocabulary from the ones you include. Network: that deployment only. No datasource or SDCStudio access. State lives in `.sdc-cache/vocabulary/`: `terms.json` (the last refresh, with no sample values), `registry.json` (the IRIs) and `vocabulary.ttl` (the export).
 
-Searches a configured Vertex AI Search data store for semantically relevant SDC4 resources and catalog components. It runs only inside a Google ADK agent.
+Names, descriptions, synonyms and certification are Auto Ontology's, read here and never edited. IRIs are this toolset's: minted from the certified name of a term that is not a placeholder when it is first included, under `vocabulary.namespace`, and never changed or reused. A term recompiled under a new id (an Auto Ontology reset) is listed as missing with candidates; a person rebinds it.
 
-Requires `google-cloud-aiplatform` (`pip install sdc-agents[vertex-ai-search]`) and GCP Application Default Credentials.
+### `vocabulary_refresh`
 
-### `vertex_ai_search`
+Reads every term: names, descriptions, synonyms, certification, placeholder status (from the model export), PII tags on the term and its column and SQL attributes, and whether the definition quotes one of its columns' sample values. Sample values are not stored, logged or returned.
 
-Search the configured Vertex AI Search data store for relevant documents.
+**Returns:** `terms`, `certified` (both certified, not a placeholder), `included`, `new_certified` (ids), `changed` (included terms changed since the last export), `missing` (each `{iri, ao_id, candidates}`), `warnings`.
 
-This tool is provided by ADK's built-in `VertexAiSearchTool`. The query is a natural language search string. Results include document metadata and relevance scores from the configured data store.
+### `vocabulary_list`
 
-**Configuration**: Set `vertex_ai_search.enabled: true` and provide `data_store_id` or `search_engine_id` in `sdc-agents.yaml`. See [Configuration Reference](configuration.md#vertex_ai_search).
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `show` | str | `all` | `all`, `included`, `candidates` (certified, not included) or `changed` |
+
+**Returns:** `notice` and `terms`: each `ao_id`, `iri`, `included`, `certified`, `placeholder`, `pii`, `changed`, and `name`, `description`, `synonyms` under `user_text`.
+
+### `vocabulary_include`
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `term_ids` | list[str] | — | Auto Ontology term ids |
+| `include` | bool | `true` | `false` leaves the terms out; their IRIs stay reserved |
+
+**Returns:** `terms`: each `ao_id`, `iri`, `included`, `minted`.
+
+### `vocabulary_check`
+
+Runs, for each included term: (1) name and description certified, not a placeholder; (2) IRI under the namespace; (3) linked external IRIs resolve (none are linked yet); (4) the definition quotes no sample value, unless a person cleared it; (5) a PII-tagged term confirmed by a person; (6) valid Turtle under 10 MB; (7) labels unique in the scheme.
+
+**Returns:** `ready`, `checked`, `failures` (each `{iri, ao_id, check, says}`), `notes`.
+
+### `vocabulary_export`
+
+Writes `vocabulary.ttl` if every check passes: a `skos:ConceptScheme`, a `skos:Concept` per included term (`prefLabel`, `altLabel` per synonym, `definition`, `dct:modified`), and `owl:deprecated true` for a term exported before and now left out or gone. No relations, table or column names, SQL or sample values.
+
+**Returns:** `exported`; then `path`, `sha256`, `concepts`, `deprecated`, `registry_path`, or the `failures`.
+
+### What only a person does
+
+These are CLI commands, not tools: each shows the term and asks at a terminal, and refuses piped input. Each is recorded in the registry with its time.
+
+```bash
+sdc-agents vocabulary clear-definition <term id>   # the definition quotes a sample value; it may leave
+sdc-agents vocabulary confirm-pii <term id>        # a PII-tagged term may leave
+sdc-agents vocabulary rebind <iri> <term id>       # after a reset, the IRI's term is now this one
+sdc-agents vocabulary dismiss <iri>                # after a reset, leave this IRI out
+```
+
+A confirmation holds for the name and definition it was given for; a change in Auto Ontology needs it again. While an included term is missing from Auto Ontology, no new IRI is minted and nothing is exported until it is rebound or dismissed.

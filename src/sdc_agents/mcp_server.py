@@ -71,6 +71,13 @@ _JSON_TYPES: dict[str, tuple[type, ...]] = {
 }
 
 
+#: Added to the instructions when ``sdcstudio.billing`` is false. Not part of the manifest.
+NO_BILLING = (
+    " This SDCStudio does not bill (sdcstudio.billing: false): no credits are spent, and the "
+    "costs named in tool descriptions do not apply here."
+)
+
+
 def load_toolset(name: str, config: Any) -> Toolset:
     """Import and build the toolset a server serves."""
     module_path, class_name = TOOLSETS[name]
@@ -104,10 +111,11 @@ def _check_arguments(schema: dict, arguments: dict) -> str | None:
 class ToolsetServer:
     """The MCP server of one toolset."""
 
-    def __init__(self, name: str, toolset: Toolset, *, base_url: str = ""):
+    def __init__(self, name: str, toolset: Toolset, *, base_url: str = "", billing: bool = True):
         self.name = name
         self.toolset = toolset
         self.base_url = base_url.rstrip("/")
+        self.billing = billing
         self._manifest = manifest(name)
         methods = toolset.tool_methods()
         self.tools = [t for t in self._manifest["tools"] if t["name"] in methods]
@@ -163,7 +171,8 @@ class ToolsetServer:
                     "protocolVersion": negotiated,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {"name": self._manifest["server"], "version": __version__},
-                    "instructions": self._manifest["instructions"],
+                    "instructions": self._manifest["instructions"]
+                    + ("" if self.billing else NO_BILLING),
                 },
             )
         if method.startswith("notifications/"):
@@ -256,7 +265,9 @@ def serve_stdio(name: str, config: Any) -> None:
     sys.stdout = sys.stderr  # stray prints from any library land on stderr
     try:
         toolset = load_toolset(name, config)
-        server = ToolsetServer(name, toolset, base_url=config.sdcstudio.base_url)
+        server = ToolsetServer(
+            name, toolset, base_url=config.sdcstudio.base_url, billing=config.sdcstudio.billing
+        )
         sys.stderr.write(
             f"sdc-agents serve {name}: MCP over stdio, {len(server.tools)} tools "
             "(Ctrl-D to stop)\n"

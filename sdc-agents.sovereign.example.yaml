@@ -1,0 +1,40 @@
+# SDC Agents against a sovereign SDCStudio, with a local model.
+#
+# Everything stays on your network: the toolsets talk to your SDCStudio and your datasources,
+# and the optional runner (sdc-agents run) talks to a model server you run. If you use your own
+# MCP client instead, leave out the model: block.
+#
+# Copy this file to sdc-agents.yaml and adjust it. ${VAR} values come from the environment, and a
+# missing variable stops the load (fail closed).
+
+sdcstudio:
+  base_url: "http://localhost:8000"     # your SDCStudio
+  api_key: "${SDCSTUDIO_API_KEY}"       # a build key made in your SDCStudio
+  billing: false                        # this SDCStudio does not bill
+
+cache:
+  root: ".sdc-cache"
+
+audit:
+  path: ".sdc-cache/audit.jsonl"
+  log_level: "standard"
+
+output:
+  directory: "./output"
+
+datasources:
+  warehouse:
+    type: "sql"
+    connection_string: "${WAREHOUSE_URL}"   # e.g. postgresql+asyncpg://user:pass@db/warehouse
+  # BigQuery and Google Cloud packages are optional extras; a sovereign install leaves them out.
+
+# The model the runner uses: any OpenAI-compatible chat endpoint. Nothing is preconfigured.
+model:
+  base_url: "http://localhost:11434/v1"   # Ollama; or vLLM, NVIDIA NIM, LM Studio
+  name: "qwen2.5:7b-instruct"
+  # api_key: "${MODEL_API_KEY}"           # only if your model server needs one
+
+runner:
+  toolsets: [catalog, introspect, mapping, assembly, validation]
+  max_steps: 30
+  confirm_spend: true    # asks before assemble_model (it publishes) or settle_instance
