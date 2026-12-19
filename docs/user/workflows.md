@@ -273,4 +273,3 @@ The bootstrap operation is **idempotent** — graphs that already exist are skip
 |---|---|
 | Ontology files | `urn:sdc4:ontology:{filename_stem}` |
 | Schema RDF | `urn:sdc4:schema:{ct_id}` |
-| Package artifacts (deprecated `distribute_package`) | `urn:sdc4:{ct_id}:{instance_id}:{artifact_type}` |

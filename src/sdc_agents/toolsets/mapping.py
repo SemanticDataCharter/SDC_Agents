@@ -10,12 +10,10 @@ import json
 import time
 from difflib import SequenceMatcher
 
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
-
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager, check_name
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.toolset import Toolset
 
 # Type compatibility matrix: source_type -> set of compatible SDC4 component types
 TYPE_COMPATIBILITY: dict[str, set[str]] = {
@@ -53,11 +51,17 @@ def _name_similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, norm_a, norm_b).ratio()
 
 
-class MappingToolset(BaseToolset):
+class MappingToolset(Toolset):
     """Scoped toolset for column-to-SDC4-component mapping.
 
     Operates on cached data only — no direct datasource or API access.
     """
+
+    TOOLS = (
+        "mapping_suggest",
+        "mapping_confirm",
+        "mapping_list",
+    )
 
     def __init__(self, config: SDCAgentsConfig, **kwargs):
         super().__init__(**kwargs)
@@ -65,17 +69,6 @@ class MappingToolset(BaseToolset):
         self._cache = CacheManager(config.cache.root)
         self._cache.ensure_dirs()
         self._audit = AuditLogger(config.audit.path, config.audit.log_level)
-
-    async def get_tools(self, readonly_context=None) -> list:
-        """Return the mapping tools as FunctionTool instances."""
-        tools = [
-            FunctionTool(self.mapping_suggest),
-            FunctionTool(self.mapping_confirm),
-            FunctionTool(self.mapping_list),
-        ]
-        if readonly_context and self.tool_filter:
-            return [t for t in tools if self._is_tool_selected(t, readonly_context)]
-        return tools
 
     async def mapping_suggest(
         self,

@@ -1,4 +1,4 @@
-"""SDC Agents: Purpose-scoped ADK agents for SDC4 data operations."""
+"""SDC Agents: purpose-scoped toolsets for SDC4 data operations, each served over MCP."""
 
 from importlib.metadata import PackageNotFoundError, version
 

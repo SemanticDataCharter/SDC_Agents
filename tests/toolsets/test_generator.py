@@ -65,9 +65,9 @@ def generator_toolset(populated_cache: SDCAgentsConfig) -> GeneratorToolset:
 
 async def test_get_tools_returns_three(generator_toolset: GeneratorToolset):
     """get_tools returns exactly 3 tools."""
-    tools = await generator_toolset.get_tools()
+    tools = list(generator_toolset.tool_methods())
     assert len(tools) == 3
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {"generate_instance", "generate_batch", "generate_preview"}
 
 

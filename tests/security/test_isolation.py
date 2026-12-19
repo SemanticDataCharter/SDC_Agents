@@ -52,8 +52,7 @@ async def test_catalog_only_exposes_catalog_tools(security_config):
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
     toolset = CatalogToolset(config=security_config, http_client=client)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {
         "catalog_list_schemas",
         "catalog_get_schema",
@@ -70,8 +69,7 @@ async def test_catalog_only_exposes_catalog_tools(security_config):
 async def test_introspect_only_exposes_introspect_tools(security_config):
     """Introspect toolset has exactly 6 introspect-scoped tools."""
     toolset = IntrospectToolset(config=security_config)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {
         "introspect_sql",
         "introspect_sql_schema",
@@ -87,8 +85,7 @@ async def test_introspect_only_exposes_introspect_tools(security_config):
 async def test_mapping_only_exposes_mapping_tools(security_config):
     """Mapping toolset has exactly 3 mapping-scoped tools."""
     toolset = MappingToolset(config=security_config)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {"mapping_suggest", "mapping_confirm", "mapping_list"}
     # No catalog or introspect tools
     assert not names & {"catalog_list_schemas", "introspect_sql"}
@@ -97,8 +94,7 @@ async def test_mapping_only_exposes_mapping_tools(security_config):
 async def test_generator_only_exposes_generator_tools(security_config):
     """Generator toolset has exactly 3 generator-scoped tools."""
     toolset = GeneratorToolset(config=security_config)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {"generate_instance", "generate_batch", "generate_preview"}
     # No other toolset tools
     assert not names & {"catalog_list_schemas", "introspect_sql", "mapping_suggest"}
@@ -109,27 +105,19 @@ async def test_validation_only_exposes_validation_tools(security_config):
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json={}))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
     toolset = ValidationToolset(config=security_config, http_client=client)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {"validate_instance", "settle_instance", "validate_batch"}
     # No other toolset tools
     assert not names & {"catalog_list_schemas", "introspect_sql", "generate_instance"}
 
 
 async def test_distribution_only_exposes_distribution_tools(security_config):
-    """Distribution toolset has exactly 5 distribution-scoped tools."""
+    """Distribution toolset has exactly 2 distribution-scoped tools."""
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json={}))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
     toolset = DistributionToolset(config=security_config, http_client=client)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
-    assert names == {
-        "inspect_package",
-        "list_destinations",
-        "distribute_package",
-        "distribute_batch",
-        "bootstrap_triplestore",
-    }
+    names = set(toolset.tool_methods())
+    assert names == {"list_destinations", "bootstrap_triplestore"}
     # No other toolset tools
     assert not names & {
         "catalog_list_schemas",
@@ -142,8 +130,7 @@ async def test_distribution_only_exposes_distribution_tools(security_config):
 async def test_knowledge_only_exposes_knowledge_tools(security_config):
     """Knowledge toolset has exactly 3 knowledge-scoped tools."""
     toolset = KnowledgeToolset(config=security_config)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {
         "ingest_knowledge_source",
         "query_knowledge",
@@ -163,8 +150,7 @@ async def test_assembly_only_exposes_assembly_tools(security_config):
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
     toolset = AssemblyToolset(config=security_config, http_client=client)
-    tools = await toolset.get_tools()
-    names = {t.name for t in tools}
+    names = set(toolset.tool_methods())
     assert names == {
         "discover_components",
         "propose_cluster_hierarchy",
@@ -302,14 +288,14 @@ async def test_no_tool_name_overlap():
     validation = ValidationToolset(config=config, http_client=client)
 
     all_toolsets = {
-        "assembly": {t.name for t in await assembly.get_tools()},
-        "catalog": {t.name for t in await catalog.get_tools()},
-        "distribution": {t.name for t in await distribution.get_tools()},
-        "generator": {t.name for t in await generator.get_tools()},
-        "introspect": {t.name for t in await introspect.get_tools()},
-        "knowledge": {t.name for t in await knowledge.get_tools()},
-        "mapping": {t.name for t in await mapping.get_tools()},
-        "validation": {t.name for t in await validation.get_tools()},
+        "assembly": set(assembly.tool_methods()),
+        "catalog": set(catalog.tool_methods()),
+        "distribution": set(distribution.tool_methods()),
+        "generator": set(generator.tool_methods()),
+        "introspect": set(introspect.tool_methods()),
+        "knowledge": set(knowledge.tool_methods()),
+        "mapping": set(mapping.tool_methods()),
+        "validation": set(validation.tool_methods()),
     }
 
     # Semantic discovery needs mocked VertexAiSearchTool
@@ -320,10 +306,10 @@ async def test_no_tool_name_overlap():
         sem_disc = SemanticDiscoveryToolset(config=config)
         all_toolsets["semantic_discovery"] = {t.name for t in await sem_disc.get_tools()}
 
-    # Verify expected counts (4+7+5+3+6+3+3+1+3 = 35 total)
+    # Verify expected counts (5+7+2+3+6+3+3+1+3 = 33 total)
     assert len(all_toolsets["assembly"]) == 5
     assert len(all_toolsets["catalog"]) == 7
-    assert len(all_toolsets["distribution"]) == 5
+    assert len(all_toolsets["distribution"]) == 2
     assert len(all_toolsets["generator"]) == 3
     assert len(all_toolsets["introspect"]) == 6
     assert len(all_toolsets["knowledge"]) == 3
@@ -372,33 +358,6 @@ async def test_validation_rejects_relative_traversal(security_config):
     traversal = f"{output_dir}/../../../etc/passwd"
     with pytest.raises(PermissionError, match="outside the output directory"):
         await toolset.validate_instance(xml_path=traversal)
-
-
-# --- Distribution path confinement ---
-
-
-@pytest.mark.filterwarnings("ignore::DeprecationWarning")
-async def test_distribution_rejects_outside_path(security_config):
-    """Distribution rejects package paths outside output directory."""
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={}))
-    client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
-    toolset = DistributionToolset(config=security_config, http_client=client)
-
-    with pytest.raises(PermissionError, match="outside the output directory"):
-        await toolset.inspect_package("/etc/passwd")
-
-
-@pytest.mark.filterwarnings("ignore::DeprecationWarning")
-async def test_distribution_rejects_traversal(security_config):
-    """Distribution rejects path traversal attacks."""
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={}))
-    client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
-    toolset = DistributionToolset(config=security_config, http_client=client)
-
-    output_dir = security_config.output.directory
-    traversal = f"{output_dir}/../../../etc/passwd"
-    with pytest.raises(PermissionError, match="outside the output directory"):
-        await toolset.distribute_package(traversal)
 
 
 # --- Generator output directory confinement ---

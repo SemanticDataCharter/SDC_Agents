@@ -9,6 +9,7 @@ from __future__ import annotations
 from google.adk.agents import LlmAgent
 
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.toolset import DISCOVER_WITH_YOUR_MODEL, adk_deprecated
 from sdc_agents.toolsets.semantic_discovery import SemanticDiscoveryToolset
 
 
@@ -17,6 +18,8 @@ def create_semantic_discovery_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Semantic Discovery Agent for searching Vertex AI Search.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK.
 
     The Semantic Discovery Agent searches a configured Vertex AI Search
     data store for semantically relevant SDC4 resources, enabling
@@ -29,6 +32,10 @@ def create_semantic_discovery_agent(
     Returns:
         Configured LlmAgent instance.
     """
+    adk_deprecated(
+        "create_semantic_discovery_agent()",
+        instead=DISCOVER_WITH_YOUR_MODEL,
+    )
     return LlmAgent(
         name="semantic_discovery_agent",
         model=model,

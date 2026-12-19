@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.catalog import CatalogToolset
 
@@ -13,6 +14,9 @@ def create_catalog_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Catalog Agent for SDC4 schema discovery.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The agent can list schemas, get schema details, and download
     artifacts (RDF, skeleton, ontologies) from the SDCStudio Catalog API.
@@ -25,7 +29,9 @@ def create_catalog_agent(
     Returns:
         Configured LlmAgent with CatalogToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_catalog_agent",
+        CatalogToolset(config=config),
         name="catalog_agent",
         model=model,
         description=(
@@ -52,5 +58,4 @@ def create_catalog_agent(
             "Before assembly or minting operations, check the credit balance to "
             "ensure sufficient funds are available."
         ),
-        tools=[CatalogToolset(config=config)],
     )

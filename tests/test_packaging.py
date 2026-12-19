@@ -51,3 +51,30 @@ def test_dev_extra_can_run_the_whole_suite():
 
 def test_bigquery_is_actually_importable():
     pytest.importorskip("google.cloud.bigquery")
+
+
+def test_server_json_matches_the_version_and_the_toolsets():
+    import json
+
+    from sdc_agents.manifest import TOOLSETS
+
+    server = json.loads((PYPROJECT.parent / "server.json").read_text())
+    version = _pyproject()["project"]["version"]
+    assert server["version"] == version
+    (package,) = server["packages"]
+    assert package["identifier"] == "sdc-agents" and package["version"] == version
+    choices = package["packageArguments"][1]["choices"]
+    assert choices == sorted(TOOLSETS)
+
+
+def test_the_manifests_ship_in_the_wheel():
+    from importlib import resources
+
+    from sdc_agents.manifest import TOOLSETS
+
+    for name in TOOLSETS:
+        assert resources.files("sdc_agents.manifests").joinpath(f"{name}.json").is_file()
+
+
+def test_no_toolbox_extra():
+    assert "toolbox" not in _pyproject()["project"]["optional-dependencies"]

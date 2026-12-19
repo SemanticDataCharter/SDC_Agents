@@ -69,3 +69,38 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # The MCP manifests this release serves (tools, schemas, descriptions, instructions) and their SHA-256, on the
+  # GitHub release, so a host that pins tools can see when they change. `sdc-agents manifest` prints the same.
+  # Read from the source tree: the manifests are plain JSON and need no install.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Write the manifests
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          import json
+          from sdc_agents.manifest import TOOLSETS, all_manifests, manifest_hash
+          json.dump(all_manifests(), open("mcp-manifests.json", "w"), indent=2, ensure_ascii=False)
+          with open("mcp-manifests.sha256", "w") as f:
+              for name in sorted(TOOLSETS):
+                  f.write(f"{manifest_hash(name)}  {name}\n")
+          PY
+          cat mcp-manifests.sha256
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "sdc-agents ${GITHUB_REF_NAME#v}" \
+            --notes "MCP manifests (one server per toolset): see mcp-manifests.sha256. See CHANGELOG.md." \
+            mcp-manifests.json mcp-manifests.sha256
