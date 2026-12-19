@@ -1519,7 +1519,7 @@ Operator-controlled YAML configuration (`sdc-agents.yaml`):
 ```yaml
 # SDCStudio connection (used by Catalog, Validation, and Assembly Agents)
 sdcstudio:
-  base_url: "https://sdcstudio.com"
+  base_url: "https://sdcstudio.axius-sdc.com"
   api_key: "${SDC_API_KEY}"          # Validation + Assembly Agents; env var reference
   default_library_project: "SDC4-Core"  # Default project for contextual components (D7)
 

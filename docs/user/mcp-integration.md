@@ -1,8 +1,12 @@
 # MCP Integration
 
-Eight of nine SDC Agents toolsets can be served as [MCP](https://modelcontextprotocol.io/) stdio servers, allowing non-ADK clients to use the tools. The `sdc-agents serve --mcp <agent>` command converts ADK `FunctionTool` instances to MCP tool types via `adk_to_mcp_tool_type()` and serves them over stdio.
+Each of the eight SDC Agents toolsets is served as its own [MCP](https://modelcontextprotocol.io/) stdio server: `sdc-agents serve <toolset>`. The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, and needs no agent framework or MCP SDK. Its tools, their input schemas and descriptions, and the server's instructions come from the toolset's manifest, which `sdc-agents manifest <toolset>` prints with its SHA-256.
 
-> **Note:** The **Semantic Discovery Agent** is ADK-native only and cannot be served via MCP. ADK's `VertexAiSearchTool` requires a non-None `ToolContext` for `run_async()`, which is incompatible with the MCP stdio adapter's `tool_context=None` pattern. Use this agent through the ADK API directly.
+The toolsets: `assembly`, `catalog`, `distribution`, `generator`, `introspect`, `knowledge`, `mapping`, `validation`. No toolset calls a model; the agent is your MCP client and the model it uses.
+
+> **Changed in 4.9.0.** The command was `sdc-agents serve --mcp <agent>`. That spelling still works until 4.10.0 and prints a deprecation notice on standard error. In 4.8.x it could fail on a fresh install with `No module named 'mcp'`; the native servers in 4.9.0 do not need that package.
+>
+> The Semantic Discovery Agent is not served over MCP, and is deprecated with the other Google ADK paths (removed in 4.10.0). Your own model can do component discovery with the `catalog` and `assembly` servers.
 
 ---
 
@@ -25,27 +29,27 @@ Eight of nine SDC Agents toolsets can be served as [MCP](https://modelcontextpro
      "mcpServers": {
        "sdc-catalog": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "catalog"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "catalog"]
        },
        "sdc-introspect": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "introspect"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "introspect"]
        },
        "sdc-mapping": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "mapping"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "mapping"]
        },
        "sdc-generator": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "generator"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "generator"]
        },
        "sdc-validation": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "validation"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "validation"]
        },
        "sdc-distribution": {
          "command": "sdc-agents",
-         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "distribution"]
+         "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "distribution"]
        }
      }
    }
@@ -101,27 +105,27 @@ Add to `.cursor/mcp.json` in your project root:
   "mcpServers": {
     "sdc-catalog": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "catalog"]
+      "args": ["serve", "catalog"]
     },
     "sdc-introspect": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "introspect"]
+      "args": ["serve", "introspect"]
     },
     "sdc-mapping": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "mapping"]
+      "args": ["serve", "mapping"]
     },
     "sdc-generator": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "generator"]
+      "args": ["serve", "generator"]
     },
     "sdc-validation": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "validation"]
+      "args": ["serve", "validation"]
     },
     "sdc-distribution": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "distribution"]
+      "args": ["serve", "distribution"]
     }
   }
 }
@@ -136,30 +140,30 @@ If your config file is not in the current directory, add `"--config", "/path/to/
 Any MCP client that supports stdio transport can connect:
 
 ```bash
-# Start a single agent as an MCP server
-sdc-agents serve --mcp catalog
+# Start one toolset as an MCP server
+sdc-agents serve catalog
 
 # With explicit config path
-sdc-agents --config /path/to/sdc-agents.yaml serve --mcp introspect
+sdc-agents --config /path/to/sdc-agents.yaml serve introspect
 ```
 
-The server communicates via stdin/stdout using the MCP protocol. Stderr is used for status messages.
+The server communicates via stdin/stdout using the MCP protocol; standard output carries nothing else. Status messages, and anything a library prints, go to standard error.
 
 ---
 
 ## Running Multiple Agents
 
-Each `serve --mcp` invocation runs one agent as one MCP server process. To use multiple agents simultaneously, start separate processes:
+Each `serve <toolset>` invocation runs one toolset as one MCP server process. To use several toolsets at once, start separate processes:
 
 ```bash
 # Terminal 1
-sdc-agents serve --mcp catalog
+sdc-agents serve catalog
 
 # Terminal 2
-sdc-agents serve --mcp introspect
+sdc-agents serve introspect
 
 # Terminal 3
-sdc-agents serve --mcp mapping
+sdc-agents serve mapping
 ```
 
 In Claude Desktop or Cursor, each agent is configured as a separate `mcpServers` entry (as shown above). The client manages the lifecycle of each server process independently.
@@ -193,10 +197,9 @@ When you connect an MCP server, the client sees only that agent's tools:
 | `sdc-mapping` | `mapping_suggest`, `mapping_confirm`, `mapping_list` |
 | `sdc-generator` | `generate_instance`, `generate_batch`, `generate_preview` |
 | `sdc-validation` | `validate_instance`, `settle_instance`, `validate_batch` |
-| `sdc-distribution` | `bootstrap_triplestore`, `list_destinations`; deprecated (removal planned for 4.9.0): `inspect_package`, `distribute_package`, `distribute_batch` |
+| `sdc-distribution` | `bootstrap_triplestore`, `list_destinations` |
 | `sdc-knowledge` | `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` |
 | `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` |
-| *(Semantic Discovery)* | `vertex_ai_search` — **ADK-only**, not available via MCP |
 
 For full tool documentation, see the [Agent & Tool Reference](tool-reference.md).
 
@@ -226,27 +229,27 @@ Snowflake publishes a managed MCP server that exposes Cortex Analyst (NL-to-SQL)
     },
     "sdc-catalog": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "catalog"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "catalog"]
     },
     "sdc-introspect": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "introspect"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "introspect"]
     },
     "sdc-mapping": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "mapping"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "mapping"]
     },
     "sdc-generator": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "generator"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "generator"]
     },
     "sdc-validation": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "validation"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "validation"]
     },
     "sdc-distribution": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "distribution"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "distribution"]
     }
   }
 }
@@ -284,27 +287,27 @@ pip install databricks-mcp
     },
     "sdc-catalog": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "catalog"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "catalog"]
     },
     "sdc-introspect": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "introspect"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "introspect"]
     },
     "sdc-mapping": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "mapping"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "mapping"]
     },
     "sdc-generator": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "generator"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "generator"]
     },
     "sdc-validation": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "validation"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "validation"]
     },
     "sdc-distribution": {
       "command": "sdc-agents",
-      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "--mcp", "distribution"]
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "distribution"]
     }
   }
 }
@@ -323,27 +326,27 @@ The same pattern applies to `.cursor/mcp.json`. Add the platform server entry al
     },
     "sdc-catalog": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "catalog"]
+      "args": ["serve", "catalog"]
     },
     "sdc-introspect": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "introspect"]
+      "args": ["serve", "introspect"]
     },
     "sdc-mapping": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "mapping"]
+      "args": ["serve", "mapping"]
     },
     "sdc-generator": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "generator"]
+      "args": ["serve", "generator"]
     },
     "sdc-validation": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "validation"]
+      "args": ["serve", "validation"]
     },
     "sdc-distribution": {
       "command": "sdc-agents",
-      "args": ["serve", "--mcp", "distribution"]
+      "args": ["serve", "distribution"]
     }
   }
 }

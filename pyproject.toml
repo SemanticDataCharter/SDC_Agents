@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sdc-agents"
-version = "4.8.1"
-description = "Purpose-scoped ADK agents for SDC4 data operations"
+version = "4.9.0"
+description = "Purpose-scoped toolsets for SDC4 data operations, each served as an MCP server"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ authors = [
 maintainers = [
     { name = "Axius SDC, Inc.", email = "contact@axius-sdc.com" },
 ]
-keywords = ["sdc4", "semantic-data", "adk", "agents", "xml", "rdf", "sparql", "data-modeling"]
+keywords = ["sdc4", "semantic-data", "mcp", "agents", "xml", "rdf", "sparql", "data-modeling"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "License :: OSI Approved :: Apache Software License",
@@ -27,6 +27,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    # google-adk serves only the deprecated agent factories and get_tools(); it goes in 4.10.0.
     "google-adk>=2.14.0",  # CVE-2026-4810 (>=1.28.1); 2.14.0 is the first to allow the fixed opentelemetry-api
     "opentelemetry-api>=1.45.1",  # Security: CVE-2026-114603 (transitive via google-adk)
     "click>=8",
@@ -80,9 +81,6 @@ knowledge = [
 ]
 vertex-ai-search = [
     "google-cloud-aiplatform>=1.52",
-]
-toolbox = [
-    "toolbox-adk>=0.6",
 ]
 
 [tool.hatch.build.targets.wheel]

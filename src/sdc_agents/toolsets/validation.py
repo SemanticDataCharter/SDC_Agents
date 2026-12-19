@@ -25,8 +25,6 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.approval import approval_headers, check_403
 from sdc_agents.common.artifacts import fetch_artifact_bytes
@@ -35,6 +33,7 @@ from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.common.exceptions import InsufficientFundsError
 from sdc_agents.common.quote import quoted
+from sdc_agents.common.toolset import Toolset
 
 #: A model identifier as an instance carries it: ``dm-`` and a 24-character CUID2.
 _DM_CT_ID = re.compile(r"dm-([a-z0-9]{24})")
@@ -86,12 +85,18 @@ def _error_code(resp: httpx.Response) -> str:
     return data.get("code", "") if isinstance(data, dict) else ""
 
 
-class ValidationToolset(BaseToolset):
+class ValidationToolset(Toolset):
     """Scoped toolset for SDC4 instance validation and settlement.
 
     Validates locally with ``sdcvalidator``; settles through the Verifiable
     Settlement Layer. The API key is needed for settlement only.
     """
+
+    TOOLS = (
+        "validate_instance",
+        "settle_instance",
+        "validate_batch",
+    )
 
     def __init__(
         self,
@@ -119,17 +124,6 @@ class ValidationToolset(BaseToolset):
             if config.sdcstudio.api_key:
                 headers["Authorization"] = f"Token {config.sdcstudio.api_key}"
             self._http = httpx.AsyncClient(base_url=self._base_url, headers=headers)
-
-    async def get_tools(self, readonly_context=None) -> list:
-        """Return the validation tools as FunctionTool instances."""
-        tools = [
-            FunctionTool(self.validate_instance),
-            FunctionTool(self.settle_instance),
-            FunctionTool(self.validate_batch),
-        ]
-        if readonly_context and self.tool_filter:
-            return [t for t in tools if self._is_tool_selected(t, readonly_context)]
-        return tools
 
     async def close(self) -> None:
         """Close the HTTP client."""

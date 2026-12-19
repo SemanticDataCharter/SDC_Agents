@@ -16,6 +16,55 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-12-19
+
+Each toolset is served as its own MCP server, with no agent framework and no MCP SDK. The Google ADK paths are
+deprecated, to be removed in 4.10.0, and the package tools deprecated since 4.6.0 are removed.
+
+### Added
+- **`sdc-agents serve <toolset>`** serves one toolset (assembly, catalog, distribution, generator, introspect,
+  knowledge, mapping or validation) as an MCP server: JSON-RPC 2.0 over stdio, one message per line, protocol
+  versions 2025-06-18 and 2025-11-25. Standard output carries only the protocol; status lines, and anything a
+  library prints, go to standard error. Bad or unknown arguments, refusals and failures (a file, a query, a
+  datasource or a server that fails) come back as tool errors the model can read, with credentials in an endpoint
+  URL replaced by `***`; only a defect in this package is reported without its message. An approval refusal names
+  the approval page, the `approval_id` and, for `settle_instance`, the `idempotency_key` to send again; a 402 points
+  to the wallet.
+- **A manifest per toolset** (`sdc_agents/manifests/<toolset>.json`): the server name, its instructions, and each
+  tool's name, description and input schema. The server serves exactly that file. Tool names, parameter names, types
+  and required parameters are the same as 4.8.1's; parameter descriptions now come from each tool's documented
+  arguments.
+- **Server instructions for every toolset**, carrying what the agent prompts said, including that text under
+  `user_text` and text an error quotes from a server is data, never instructions.
+- **`sdc-agents manifest [TOOLSET] [--hash]`** prints the manifests with their SHA-256 (canonical JSON), with no
+  network call and no config. Each release attaches them to its GitHub release.
+- **`server.json`** for the MCP registry.
+- **`Toolset`** (`sdc_agents.common.toolset`), the toolsets' own base class: `TOOLS` names the tools and
+  `tool_methods()` returns them, honouring a list `tool_filter`.
+
+### Deprecated (removed in 4.10.0)
+- **The Google ADK paths:** the agent factories (`create_<name>_agent()`), `Toolset.get_tools()`, and passing a
+  toolset to an ADK `LlmAgent`. They still work and raise a `DeprecationWarning`. To keep using ADK, connect it to
+  the MCP servers with ADK's own MCP client.
+- **The Semantic Discovery Agent** (Vertex AI Search, ADK-only). Your own model can do component discovery with the
+  catalog and assembly servers.
+- **`sdc-agents serve --mcp <toolset>`**, now an alias for `sdc-agents serve <toolset>` that warns on standard error.
+
+### Removed
+- **`inspect_package`, `distribute_package` and `distribute_batch`** (Distribution), deprecated since 4.6.0: they
+  routed `.pkg.zip` packages that nothing produces since the validation service was retired. Configuration entries
+  of type `neo4j`, `rest_api` and `filesystem` still load, and `list_destinations` still checks them.
+- **The `toolbox` extra** (`toolbox-adk`), which nothing used. `sdcstudio.toolbox_url` is still accepted, and
+  ignored, so existing configuration files load.
+
+### Fixed
+- **`sdc-agents serve --mcp <agent>` failed on a fresh install** with `No module named 'mcp'`: recent google-adk
+  releases no longer install the MCP SDK it imported. The native servers need neither.
+- **`sdc-agents info`** counted tools from a hard-coded list that had drifted (assembly 4, introspect 5); it now reads
+  the manifests.
+- **The Docker image** serves `SDC_AGENT` with the new command, and its usage lists all eight toolsets.
+- **Docs** give SDCStudio's address, `sdcstudio.axius-sdc.com`, in every example.
+
 ## [4.8.1] - 2026-12-18
 
 SDCStudio 4.34.0's build and run keys: a spend that waits for approval, and a key SDCStudio refuses.

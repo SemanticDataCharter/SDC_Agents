@@ -11,7 +11,6 @@ SDC Agents uses a single YAML configuration file. For a quick overview, see the 
 sdcstudio:
   base_url: "https://sdcstudio.example.com"   # Required. SDCStudio base URL (catalog, assembly, settlement).
   api_key: "${SDC_API_KEY}"                    # Optional. A build key, for assembly, settlement, wallet, and Modeler-scoped catalog results.
-  toolbox_url: "http://localhost:5000"         # Optional. MCP Toolbox server for SQL adapters.
   default_library_project: "SDC4-Core"         # Optional. Default project for contextual components.
 
 # Local cache settings
@@ -75,7 +74,8 @@ output:
     - "xml"                # Output formats list
 
 # Destinations — a development triplestore for bootstrap_triplestore.
-# neo4j, rest_api and filesystem are used only by the deprecated package tools.
+# list_destinations checks every entry; bootstrap_triplestore loads only fuseki or graphdb.
+# 4.9.0 removed the package tools that delivered to neo4j, rest_api and filesystem.
 destinations:
   triplestore:
     type: "fuseki"
@@ -111,7 +111,7 @@ destinations:
 |---|---|---|---|---|
 | `base_url` | str | Yes | `https://sdcstudio.example.com` | SDCStudio base URL: Catalog API, Assembly API, Verifiable Settlement Layer |
 | `api_key` | str | No | `null` | SDCStudio API key: a build key (`sdcstudio_build_...`) from Settings, API Keys; a run key is refused on the REST API. An older `sdcs_` key made for your own tools works too. Needed by the Assembly Agent, by `settle_instance` and `catalog_check_wallet`; optional for the catalog (scopes results to the Modeler's project). |
-| `toolbox_url` | str | No | `null` | MCP Toolbox server URL for extended SQL adapters (optional) |
+| `toolbox_url` | str | No | `null` | Ignored since 4.9.0, which removed the `toolbox` extra; accepted so existing files still load |
 | `default_library_project` | str | No | `null` | Default project for contextual component discovery (Assembly Agent) |
 
 ### `cache`
@@ -229,7 +229,7 @@ A named dictionary. Each entry defines a datasource the Introspect Agent can rea
 
 ### `destinations`
 
-A named dictionary of targets for the Distribution Agent. `bootstrap_triplestore` uses the first `fuseki` or `graphdb` entry, typically a development triplestore; `list_destinations` checks every entry. The `neo4j`, `rest_api` and `filesystem` types, and `graph_uri_from`, matter only to the deprecated package tools (`distribute_package`, `distribute_batch`), which are planned for removal in 4.9.0.
+A named dictionary of targets for the Distribution Agent. `bootstrap_triplestore` uses the first `fuseki` or `graphdb` entry, typically a development triplestore; `list_destinations` checks every entry. The `neo4j`, `rest_api` and `filesystem` types, and `graph_uri_from`, were used by the package tools that 4.9.0 removed; such entries still load, and `list_destinations` still checks them.
 
 **Common fields:**
 
@@ -310,7 +310,7 @@ destinations:
     endpoint: "http://localhost:3030/sdc4/data"
 ```
 
-This enables Catalog discovery, Introspect from SQL and CSV, Mapping, sample-record Generation (from the CSV; the generator does not read SQL), local Validation (settlement uses the API key), and a development triplestore for `bootstrap_triplestore`. Add `knowledge:` and `sdcstudio.default_library_project` to enable the Knowledge and Assembly agents. Add `vertex_ai_search:` to enable the Semantic Discovery Agent (9 agents total).
+This enables Catalog discovery, Introspect from SQL and CSV, Mapping, sample-record Generation (from the CSV; the generator does not read SQL), local Validation (settlement uses the API key), and a development triplestore for `bootstrap_triplestore`. Add `knowledge:` and `sdcstudio.default_library_project` to enable the Knowledge and Assembly agents. Add `vertex_ai_search:` only for the deprecated Semantic Discovery Agent (ADK-only, removed in 4.10.0).
 
 ---
 

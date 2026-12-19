@@ -219,3 +219,77 @@ async def test_settle_with_a_run_key_is_told_to_use_a_build_key(config):
     toolset = ValidationToolset(config=config, http_client=_client(handler))
     with pytest.raises(PermissionError, match="build key"):
         await toolset.settle_instance(_record(config), "released", {}, ["a", "b"])
+
+
+# --- Through the MCP server: what an MCP client reads ---
+
+
+def _serve(name: str, toolset):
+    from sdc_agents.mcp_server import ToolsetServer
+
+    return ToolsetServer(name, toolset, base_url=BASE)
+
+
+def _tool_call(server, tool: str, arguments: dict) -> dict:
+    return server.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        }
+    )["result"]
+
+
+def test_an_mcp_client_reads_everything_it_needs_to_finish_an_approved_settle(config):
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append((request.headers.get("SDC-Approval"), request.headers.get("Idempotency-Key")))
+        if request.headers.get("SDC-Approval") == APPROVAL_ID:
+            return httpx.Response(200, json=make_settle_response())
+        return httpx.Response(403, json=approval_required())
+
+    server = _serve("validation", ValidationToolset(config=config, http_client=_client(handler)))
+    args = dict(
+        xml_path=_record(config), target_state="released", condition={}, parties=["a", "b"]
+    )
+    try:
+        refused = _tool_call(server, "settle_instance", args)
+        assert refused["isError"] is True
+        text = refused["content"][0]["text"]
+        key = sent[0][1]
+        assert text.startswith("Approval required: ")
+        assert f"{BASE}/mcp/approve/{APPROVAL_ID}/" in text
+        assert f"approval_id={APPROVAL_ID!r}" in text
+        assert f"idempotency_key={key!r}" in text
+        assert "Nothing was spent" in text
+
+        done = _tool_call(
+            server, "settle_instance", {**args, "idempotency_key": key, "approval_id": APPROVAL_ID}
+        )
+        assert "isError" not in done
+        assert json.loads(done["content"][0]["text"])["settled"] is True
+        assert sent[1] == (APPROVAL_ID, key)
+    finally:
+        server.close()
+
+
+def test_an_mcp_client_reads_the_approval_page_and_id_for_an_assembly(config):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json=approval_required())
+
+    server = _serve("assembly", AssemblyToolset(config=config, http_client=_client(handler)))
+    try:
+        refused = _tool_call(
+            server,
+            "assemble_model",
+            {"title": "Lab", "description": "d", "assembly_tree": TREE},
+        )
+    finally:
+        server.close()
+    text = refused["content"][0]["text"]
+    assert refused["isError"] is True
+    assert f"{BASE}/mcp/approve/{APPROVAL_ID}/" in text
+    assert f"approval_id={APPROVAL_ID!r}" in text
+    assert "6,000 credits" in text

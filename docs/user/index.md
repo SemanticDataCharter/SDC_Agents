@@ -1,6 +1,6 @@
 # SDC Agents User Documentation
 
-SDC Agents is an open-source suite of nine purpose-scoped agents built on Google's [Agent Development Kit (ADK)](https://google.github.io/adk-docs/) for **design time**: they read a customer's existing data sources (SQL databases, BigQuery, MongoDB collections, CSV and JSON files) and help build SDC4 model components and models in SDCStudio.
+SDC Agents is an open-source suite of eight purpose-scoped toolsets, each served as its own MCP server and driven by whatever MCP client and model you use, for **design time**: they read a customer's existing data sources (SQL databases, BigQuery, MongoDB collections, CSV and JSON files) and help build SDC4 model components and models in SDCStudio.
 
 For installation and quick start, see the [README](../../README.md#quick-start).
 
@@ -68,7 +68,7 @@ The Generator reads **CSV or JSON files only** (or a record passed in directly) 
 
 ## Development Triplestore
 
-The Distribution Agent's `bootstrap_triplestore` loads the SDC4 ontologies and a model's schema RDF into a Fuseki or GraphDB instance you configure, for exploring a model's semantics while you build it. Its package tools (`inspect_package`, `distribute_package`, `distribute_batch`) are **deprecated**, with removal planned for 4.9.0: they read `.pkg.zip` packages that nothing produces since the validation service (VaaS) was retired.
+The Distribution Agent's `bootstrap_triplestore` loads the SDC4 ontologies and a model's schema RDF into a Fuseki or GraphDB instance you configure, for exploring a model's semantics while you build it. 4.9.0 removed its package tools (`inspect_package`, `distribute_package`, `distribute_batch`), deprecated since 4.6.0: they read `.pkg.zip` packages that nothing produces since the validation service was retired.
 
 Each agent communicates through **files on disk** (the `.sdc-cache/` directory and `./output/`), not direct calls. Every handoff is an inspectable, version-controllable artifact.
 
@@ -112,8 +112,8 @@ The cache root defaults to `.sdc-cache` but is configurable via the `cache.root`
 | Document | Description |
 |---|---|
 | **[Configuration Reference](configuration.md)** | All config fields, annotated YAML, environment variable substitution, working examples |
-| **[Agent & Tool Reference](tool-reference.md)** | All 35 tools across 9 agents — parameters, return shapes, access scopes |
-| **[MCP Integration](mcp-integration.md)** | Serve agents as MCP servers for Claude Desktop, Cursor, and generic stdio clients |
+| **[Agent & Tool Reference](tool-reference.md)** | All 32 tools across 8 toolsets — parameters, return shapes, access scopes |
+| **[MCP Integration](mcp-integration.md)** | Serve each toolset as an MCP server for Claude Desktop, Claude Code, Cursor, and generic stdio clients |
 | **[Common Workflows](workflows.md)** | Step-by-step guides: building a model from a datasource, testing it with sample records, audit troubleshooting, development triplestore |
 
 ---
