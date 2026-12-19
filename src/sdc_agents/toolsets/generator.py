@@ -24,24 +24,28 @@ from typing import Optional
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
-
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager, check_inside, check_name
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.toolset import Toolset
 from sdc_agents.common.xmlns import serialize, source_prefixes
 
 # Quotes are escaped too, so a value stays text inside an attribute.
 _ATTRIBUTE_QUOTES = {'"': "&quot;", "'": "&apos;"}
 
 
-class GeneratorToolset(BaseToolset):
+class GeneratorToolset(Toolset):
     """Scoped toolset for SDC4 XML instance generation.
 
     Reads skeleton XML and field mappings from cache, substitutes
     datasource values, and writes XML output files.
     """
+
+    TOOLS = (
+        "generate_instance",
+        "generate_batch",
+        "generate_preview",
+    )
 
     def __init__(self, config: SDCAgentsConfig, **kwargs):
         super().__init__(**kwargs)
@@ -52,17 +56,6 @@ class GeneratorToolset(BaseToolset):
         self._output_dir = Path(config.output.directory)
         self._output_dir.mkdir(parents=True, exist_ok=True)
         self._validators: dict[str, object] = {}
-
-    async def get_tools(self, readonly_context=None) -> list:
-        """Return the generator tools as FunctionTool instances."""
-        tools = [
-            FunctionTool(self.generate_instance),
-            FunctionTool(self.generate_batch),
-            FunctionTool(self.generate_preview),
-        ]
-        if readonly_context and self.tool_filter:
-            return [t for t in tools if self._is_tool_selected(t, readonly_context)]
-        return tools
 
     def _load_mapping_config(self, mapping_name: str) -> dict:
         """Load a mapping config from cache."""

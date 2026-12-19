@@ -133,9 +133,9 @@ def error_client():
 async def test_get_tools_returns_five(assembly_config, assembly_client):
     """Assembly toolset exposes exactly 5 tools."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
-    tools = await toolset.get_tools()
+    tools = list(toolset.tool_methods())
     assert len(tools) == 5
-    names = {t.name for t in tools}
+    names = set(tools)
     assert names == {
         "discover_components",
         "propose_cluster_hierarchy",

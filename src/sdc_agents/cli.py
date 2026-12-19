@@ -1,41 +1,33 @@
 """CLI entry point for sdc-agents.
 
-Provides subcommands for serving agents as MCP servers, inspecting
-audit logs, displaying configuration info, and validating config files.
+Provides subcommands for serving toolsets as MCP servers, printing their
+manifests, inspecting audit logs, displaying configuration info, and
+validating config files.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import sys
 from datetime import datetime, timedelta, timezone
-from importlib import import_module
 from pathlib import Path
 
 import click
 
-AGENT_REGISTRY: dict[str, tuple[str, str]] = {
-    "assembly": ("sdc_agents.toolsets.assembly", "AssemblyToolset"),
-    "catalog": ("sdc_agents.toolsets.catalog", "CatalogToolset"),
-    "distribution": ("sdc_agents.toolsets.distribution", "DistributionToolset"),
-    "generator": ("sdc_agents.toolsets.generator", "GeneratorToolset"),
-    "introspect": ("sdc_agents.toolsets.introspect", "IntrospectToolset"),
-    "knowledge": ("sdc_agents.toolsets.knowledge", "KnowledgeToolset"),
-    "mapping": ("sdc_agents.toolsets.mapping", "MappingToolset"),
-    "validation": ("sdc_agents.toolsets.validation", "ValidationToolset"),
-}
+from sdc_agents.manifest import TOOLSETS
 
-_VALID_AGENTS = ", ".join(sorted(AGENT_REGISTRY))
+#: Kept for code that imported it; the toolset servers are ``sdc_agents.manifest.TOOLSETS``.
+AGENT_REGISTRY = TOOLSETS
+
+_VALID_TOOLSETS = ", ".join(sorted(TOOLSETS))
 
 
-def _load_toolset(agent_name: str, config):
-    """Dynamically import and instantiate a toolset for the given agent."""
-    module_path, class_name = AGENT_REGISTRY[agent_name]
-    mod = import_module(module_path)
-    cls = getattr(mod, class_name)
-    return cls(config=config)
+def _load_toolset(name: str, config):
+    """Import and instantiate a toolset."""
+    from sdc_agents.mcp_server import load_toolset
+
+    return load_toolset(name, config)
 
 
 def _parse_duration(duration: str) -> timedelta:
@@ -63,7 +55,7 @@ def _parse_duration(duration: str) -> timedelta:
 )
 @click.pass_context
 def main(ctx: click.Context, config: str | None) -> None:
-    """SDC Agents — purpose-scoped ADK agents for SDC4 data operations."""
+    """SDC Agents: purpose-scoped toolsets for SDC4 data operations, served over MCP."""
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config or "sdc-agents.yaml"
 
@@ -74,17 +66,34 @@ def main(ctx: click.Context, config: str | None) -> None:
 
 
 @main.command()
+@click.argument("toolset", required=False, metavar="TOOLSET")
 @click.option(
     "--mcp",
-    required=True,
-    metavar="AGENT",
-    help=f"Agent to serve as MCP server.  Valid: {_VALID_AGENTS}",
+    "mcp_alias",
+    default=None,
+    metavar="TOOLSET",
+    help="Deprecated spelling of TOOLSET, kept until 4.10.0.",
 )
 @click.pass_context
-def serve(ctx: click.Context, mcp: str) -> None:
-    """Start an agent toolset as an MCP stdio server."""
-    if mcp not in AGENT_REGISTRY:
-        raise click.ClickException(f"Unknown agent '{mcp}'. Valid agents: {_VALID_AGENTS}")
+def serve(ctx: click.Context, toolset: str | None, mcp_alias: str | None) -> None:
+    """Serve one toolset as an MCP server over stdio.
+
+    TOOLSET is one of: assembly, catalog, distribution, generator,
+    introspect, knowledge, mapping, validation.
+    """
+    if mcp_alias is not None:
+        if toolset is not None and toolset != mcp_alias:
+            raise click.ClickException("Give the toolset once: sdc-agents serve <toolset>.")
+        click.echo(
+            "sdc-agents: 'serve --mcp <toolset>' is deprecated and will be removed in 4.10.0; "
+            f"use 'sdc-agents serve {mcp_alias}'.",
+            err=True,
+        )
+        toolset = mcp_alias
+    if toolset is None:
+        raise click.ClickException(f"Name the toolset to serve. Valid: {_VALID_TOOLSETS}")
+    if toolset not in TOOLSETS:
+        raise click.ClickException(f"Unknown toolset '{toolset}'. Valid: {_VALID_TOOLSETS}")
 
     from sdc_agents.common.config import load_config
 
@@ -93,41 +102,46 @@ def serve(ctx: click.Context, mcp: str) -> None:
     except (FileNotFoundError, KeyError) as exc:
         raise click.ClickException(str(exc)) from exc
 
-    asyncio.run(_run_mcp_server(mcp, config))
+    from sdc_agents.mcp_server import serve_stdio
+
+    serve_stdio(toolset, config)
 
 
-async def _run_mcp_server(agent_name: str, config) -> None:
-    """Set up and run an MCP stdio server for the given agent toolset."""
-    from google.adk.tools.mcp_tool.conversion_utils import adk_to_mcp_tool_type
-    from mcp.server import Server
-    from mcp.server.stdio import stdio_server
-    from mcp.types import TextContent
+# ---------------------------------------------------------------------------
+# manifest
+# ---------------------------------------------------------------------------
 
-    toolset = _load_toolset(agent_name, config)
-    adk_tools = await toolset.get_tools()
 
-    # Build lookup: MCP tool name → ADK FunctionTool
-    adk_by_name = {t.name: t for t in adk_tools}
-    mcp_tools = [adk_to_mcp_tool_type(t) for t in adk_tools]
+@main.command("manifest")
+@click.argument("toolset", required=False, metavar="TOOLSET")
+@click.option("--hash", "hash_only", is_flag=True, help="Print only the SHA-256.")
+def manifest_cmd(toolset: str | None, hash_only: bool) -> None:
+    """Print the MCP tools and instructions each server serves, with their SHA-256.
 
-    server = Server(f"sdc-agents-{agent_name}")
+    With TOOLSET, only that server's; no network call and no config needed.
+    """
+    from sdc_agents import __version__
+    from sdc_agents.manifest import all_manifests, manifest, manifest_hash
 
-    @server.list_tools()
-    async def list_tools():
-        return mcp_tools
-
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict):
-        if name not in adk_by_name:
-            return [TextContent(type="text", text=f"Unknown tool: {name}")]
-        func = adk_by_name[name]
-        result = await func.run_async(args=arguments, tool_context=None)
-        text = json.dumps(result, default=str) if not isinstance(result, str) else result
-        return [TextContent(type="text", text=text)]
-
-    click.echo(f"Serving {agent_name} agent via MCP stdio ({len(adk_tools)} tools)...")
-    async with stdio_server() as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
+    if toolset is not None and toolset not in TOOLSETS:
+        raise click.ClickException(f"Unknown toolset '{toolset}'. Valid: {_VALID_TOOLSETS}")
+    if toolset is not None:
+        if hash_only:
+            click.echo(manifest_hash(toolset))
+            return
+        data = {
+            "version": __version__,
+            "toolset": toolset,
+            "manifest_hash": manifest_hash(toolset),
+            "manifest": manifest(toolset),
+        }
+    elif hash_only:
+        for name in sorted(TOOLSETS):
+            click.echo(f"{manifest_hash(name)}  {name}")
+        return
+    else:
+        data = {"version": __version__, "manifests": all_manifests()}
+    click.echo(json.dumps(data, indent=2, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +251,7 @@ def audit_show(
 @main.command()
 @click.pass_context
 def info(ctx: click.Context) -> None:
-    """Display configuration summary and agent inventory."""
+    """Display configuration summary and toolset inventory."""
     from sdc_agents.common.config import load_config
 
     config_path = ctx.obj["config_path"]
@@ -252,24 +266,12 @@ def info(ctx: click.Context) -> None:
     click.echo(f"Audit path  : {config.audit.path}")
     click.echo()
 
-    # Agent inventory with tool counts
-    click.echo("Agents (9):")
-    tool_counts = {
-        "assembly": 4,
-        "catalog": 7,
-        "distribution": 5,
-        "generator": 3,
-        "introspect": 5,
-        "knowledge": 3,
-        "mapping": 3,
-        "semantic_discovery": 1,
-        "validation": 3,
-    }
-    for name in sorted(AGENT_REGISTRY):
-        count = tool_counts.get(name, "?")
+    from sdc_agents.manifest import manifest
+
+    click.echo(f"Toolsets ({len(TOOLSETS)}), each served with 'sdc-agents serve <toolset>':")
+    for name in sorted(TOOLSETS):
+        count = len(manifest(name)["tools"])
         click.echo(f"  {name:16s} {count} tools")
-    sd_count = tool_counts["semantic_discovery"]
-    click.echo(f"  {'semantic_discovery':16s} {sd_count} tools  (ADK-only)")
     click.echo()
 
     # Datasources

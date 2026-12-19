@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.distribution import DistributionToolset
 
@@ -14,11 +15,12 @@ def create_distribution_agent(
 ) -> LlmAgent:
     """Create a Distribution Agent.
 
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
+
     The agent bootstraps a configured Fuseki or GraphDB triplestore with the
     SDC4 ontologies and a model's schema RDF, and checks that configured
-    destinations answer. Its package tools (inspect_package,
-    distribute_package, distribute_batch) are deprecated: nothing produces
-    .pkg.zip packages since the validation service was retired.
+    destinations answer.
 
     Args:
         config: SDC Agents configuration.
@@ -27,7 +29,9 @@ def create_distribution_agent(
     Returns:
         Configured LlmAgent with DistributionToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_distribution_agent",
+        DistributionToolset(config=config),
         name="distribution_agent",
         model=model,
         description=(
@@ -43,11 +47,6 @@ def create_distribution_agent(
             "You can:\n"
             "- List configured destinations and check their connectivity\n"
             "- Bootstrap a triplestore with SDC4 ontologies and schema RDF\n\n"
-            "Deprecated, removal planned for 4.9.0: inspect_package, "
-            "distribute_package and distribute_batch. They read .pkg.zip "
-            "artifact packages, which nothing produces any more. Do not "
-            "suggest them; use them only if the user already has such a "
-            "package and asks for it.\n\n"
             "You CANNOT:\n"
             "- Access datasources (SQL, CSV, etc.)\n"
             "- Generate or validate XML instances\n"
@@ -59,5 +58,4 @@ def create_distribution_agent(
             "kit that SDCStudio generates from a published model, not through "
             "this agent."
         ),
-        tools=[DistributionToolset(config=config)],
     )

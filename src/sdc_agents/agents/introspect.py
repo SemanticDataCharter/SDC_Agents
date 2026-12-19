@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.introspect import IntrospectToolset
 
@@ -13,6 +14,9 @@ def create_introspect_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create an Introspect Agent for datasource structure discovery.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The agent can execute read-only SQL queries, introspect SQL database
     schemas, and analyze CSV, JSON, MongoDB, and BigQuery datasources
@@ -26,7 +30,9 @@ def create_introspect_agent(
     Returns:
         Configured LlmAgent with IntrospectToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_introspect_agent",
+        IntrospectToolset(config=config),
         name="introspect_agent",
         model=model,
         description=(
@@ -55,5 +61,4 @@ def create_introspect_agent(
             "connection strings or file paths. When introspecting, suggest "
             "the most specific type that fits the data."
         ),
-        tools=[IntrospectToolset(config=config)],
     )

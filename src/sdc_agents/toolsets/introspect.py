@@ -18,8 +18,6 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
 from pymongo.errors import PyMongoError
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -27,6 +25,7 @@ from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.common.sql_guard import apply_read_only_session, check_read_only_query
+from sdc_agents.common.toolset import Toolset
 
 # Type inference patterns ordered by specificity
 _BOOL_VALUES = {"true", "false", "yes", "no", "1", "0", "t", "f", "y", "n"}
@@ -287,12 +286,21 @@ def _bson_type_name(value: object) -> str:
     return "string"
 
 
-class IntrospectToolset(BaseToolset):
+class IntrospectToolset(Toolset):
     """Scoped toolset for datasource structure extraction.
 
     Read-only access to configured datasources. SQL queries are
     restricted to SELECT statements only.
     """
+
+    TOOLS = (
+        "introspect_sql",
+        "introspect_sql_schema",
+        "introspect_csv",
+        "introspect_json",
+        "introspect_mongodb",
+        "introspect_bigquery",
+    )
 
     def __init__(self, config: SDCAgentsConfig, **kwargs):
         super().__init__(**kwargs)
@@ -300,20 +308,6 @@ class IntrospectToolset(BaseToolset):
         self._cache = CacheManager(config.cache.root)
         self._cache.ensure_dirs()
         self._audit = AuditLogger(config.audit.path, config.audit.log_level)
-
-    async def get_tools(self, readonly_context=None) -> list:
-        """Return the introspection tools as FunctionTool instances."""
-        tools = [
-            FunctionTool(self.introspect_sql),
-            FunctionTool(self.introspect_sql_schema),
-            FunctionTool(self.introspect_csv),
-            FunctionTool(self.introspect_json),
-            FunctionTool(self.introspect_mongodb),
-            FunctionTool(self.introspect_bigquery),
-        ]
-        if readonly_context and self.tool_filter:
-            return [t for t in tools if self._is_tool_selected(t, readonly_context)]
-        return tools
 
     def _get_datasource(self, name: str):
         """Look up a datasource by name from config. Raises KeyError if unknown."""

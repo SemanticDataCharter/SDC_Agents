@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.assembly import AssemblyToolset
 
@@ -13,6 +14,9 @@ def create_assembly_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create an Assembly Agent for component discovery and model assembly.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The Assembly Agent discovers catalog components matching datasource
     structure, proposes Cluster hierarchies, selects contextual components,
@@ -25,7 +29,9 @@ def create_assembly_agent(
     Returns:
         Configured LlmAgent instance.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_assembly_agent",
+        AssemblyToolset(config=config),
         name="assembly_agent",
         model=model,
         description=(
@@ -62,5 +68,4 @@ def create_assembly_agent(
             "Assembly requests are fail-closed: the entire request is rejected "
             "if any referenced component is invalid."
         ),
-        tools=[AssemblyToolset(config=config)],
     )

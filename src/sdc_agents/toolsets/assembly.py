@@ -21,8 +21,6 @@ from difflib import SequenceMatcher
 from typing import Optional
 
 import httpx
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.approval import approval_headers, check_403
 from sdc_agents.common.audit import AuditLogger
@@ -30,6 +28,7 @@ from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.common.exceptions import InsufficientFundsError
 from sdc_agents.common.quote import NOTICE, quote_fields, quoted, with_notice
+from sdc_agents.common.toolset import Toolset
 from sdc_agents.toolsets.mapping import TYPE_COMPATIBILITY
 
 # Stop words filtered from search keyword extraction
@@ -90,8 +89,16 @@ CONTEXTUAL_SLOT_TYPES: dict[str, str] = {
 _ESTIMATE_ID = re.compile(r"[0-9a-f]{12}")
 
 
-class AssemblyToolset(BaseToolset):
+class AssemblyToolset(Toolset):
     """Toolset for component discovery and data model assembly."""
+
+    TOOLS = (
+        "discover_components",
+        "propose_cluster_hierarchy",
+        "select_contextual_components",
+        "estimate_assembly",
+        "assemble_model",
+    )
 
     _TYPE_NORMALIZE: dict[str, str] = {
         "xdstring": "XdString",
@@ -135,15 +142,6 @@ class AssemblyToolset(BaseToolset):
                 base_url=self._base_url,
                 headers=headers,
             )
-
-    async def get_tools(self) -> list[FunctionTool]:
-        return [
-            FunctionTool(self.discover_components),
-            FunctionTool(self.propose_cluster_hierarchy),
-            FunctionTool(self.select_contextual_components),
-            FunctionTool(self.estimate_assembly),
-            FunctionTool(self.assemble_model),
-        ]
 
     @staticmethod
     def _check_402(resp: httpx.Response) -> None:

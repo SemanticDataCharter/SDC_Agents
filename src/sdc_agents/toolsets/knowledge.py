@@ -10,12 +10,10 @@ import asyncio
 import json
 from pathlib import Path
 
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
-
 from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.toolset import Toolset
 
 try:
     import chromadb
@@ -33,8 +31,14 @@ except ImportError:
     python_docx = None  # type: ignore[assignment]
 
 
-class KnowledgeToolset(BaseToolset):
+class KnowledgeToolset(Toolset):
     """Toolset for ingesting and querying customer knowledge sources."""
+
+    TOOLS = (
+        "ingest_knowledge_source",
+        "query_knowledge",
+        "list_indexed_sources",
+    )
 
     def __init__(
         self,
@@ -47,13 +51,6 @@ class KnowledgeToolset(BaseToolset):
         self._cache.ensure_dirs()
         self._audit = AuditLogger(config.audit.path, config.audit.log_level)
         self._knowledge_config = config.knowledge
-
-    async def get_tools(self) -> list[FunctionTool]:
-        return [
-            FunctionTool(self.ingest_knowledge_source),
-            FunctionTool(self.query_knowledge),
-            FunctionTool(self.list_indexed_sources),
-        ]
 
     def _chunk_text(self, text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
         """Split text into overlapping chunks."""

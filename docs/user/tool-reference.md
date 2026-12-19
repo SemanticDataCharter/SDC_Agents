@@ -1,8 +1,8 @@
 # Agent & Tool Reference
 
-SDC Agents provides 35 tools across 9 agents. Each agent is an ADK `LlmAgent` with a scoped `BaseToolset`.
+SDC Agents provides 32 tools across 8 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
 
-The agents are **design-time** tools for building models in SDCStudio. Introspect, Knowledge, Semantic Discovery, Catalog, Mapping and Assembly do the design work. Generator and Validation produce and check **sample records for testing a model**. They are not an operational ingest path: in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
+The agents are **design-time** tools for building models in SDCStudio. Introspect, Knowledge, Catalog, Mapping and Assembly do the design work. Generator and Validation produce and check **sample records for testing a model**. They are not an operational ingest path: in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
 
 ---
 
@@ -10,14 +10,13 @@ The agents are **design-time** tools for building models in SDCStudio. Introspec
 
 | Agent | Tools | Network Access | Datasource Access |
 |---|---|---|---|
-| **Assembly** | 4 | HTTPS (Assembly API) | None |
+| **Assembly** | 5 | HTTPS (Assembly API) | None |
 | **Catalog** | 7 | HTTPS (SDCStudio API) | None |
-| **Distribution** | 5 (3 deprecated) | Configured destinations | None |
+| **Distribution** | 2 | Configured destinations | None |
 | **Generator** | 3 | None | Read-only (CSV/JSON) |
 | **Introspect** | 6 | None | Read-only |
 | **Knowledge** | 3 | None | Read-only (files) |
 | **Mapping** | 3 | None | None (cache only) |
-| **Semantic Discovery** | 1 | GCP (Vertex AI Search) | None (ADK-only) |
 | **Validation** | 3 | HTTPS (public catalog for schemas; settlement, token auth) | None |
 
 ---
@@ -476,29 +475,7 @@ Validate every `*.xml` in a directory (skipping `*.recovered.xml`), locally.
 
 Loads the SDC4 reference ontologies and a model's schema RDF into a development triplestore (Fuseki or GraphDB) with `bootstrap_triplestore`, and checks configured destinations with `list_destinations`.
 
-> **Deprecated, removal planned for 4.9.0:** `inspect_package`, `distribute_package` and `distribute_batch`. They route artifact packages (`.pkg.zip`) that the validation service (VaaS) used to build. SDCStudio retired that service, and 4.5.0 removed the code that called it, so nothing produces these packages any more. The tools still work on a package you already have; each call raises a `DeprecationWarning` and adds a `deprecated` notice to its result.
-
-### `inspect_package` (deprecated)
-
-Inspect a `.pkg.zip` artifact package without distributing it.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `package_path` | str | Yes | — | Path to `.pkg.zip` file (must be within output directory) |
-
-**Returns:**
-
-```json
-{
-  "ct_id": "abc123",
-  "instance_id": "inst_001",
-  "artifacts": [
-    {"type": "rdf", "filename": "abc123.ttl", "destination": "triplestore", "size_bytes": 4096}
-  ],
-  "manifest": {"..."},
-  "deprecated": "inspect_package is deprecated and will be removed in sdc-agents 4.9.0. ..."
-}
-```
+4.9.0 removed the package tools (`inspect_package`, `distribute_package`, `distribute_batch`), deprecated since 4.6.0: they routed `.pkg.zip` packages that nothing produces since the validation service was retired.
 
 ### `list_destinations`
 
@@ -513,49 +490,6 @@ List configured destinations with connectivity status.
   {"name": "triplestore", "type": "fuseki", "endpoint": "http://localhost:3030/sdc4/data", "status": "reachable"},
   {"name": "archive", "type": "filesystem", "endpoint": "./archive/{ct_id}/{instance_id}/", "status": "reachable"}
 ]
-```
-
-### `distribute_package` (deprecated)
-
-Distribute all artifacts from a `.pkg.zip` to their configured destinations.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `package_path` | str | Yes | — | Path to `.pkg.zip` file (must be within output directory) |
-
-**Returns:**
-
-```json
-{
-  "package_path": "./output/abc123_0.pkg.zip",
-  "ct_id": "abc123",
-  "artifacts_distributed": 3,
-  "results": [
-    {"artifact": "abc123.ttl", "destination": "triplestore", "status": "delivered"}
-  ],
-  "deprecated": "distribute_package is deprecated and will be removed in sdc-agents 4.9.0. ..."
-}
-```
-
-### `distribute_batch` (deprecated)
-
-Distribute all `.pkg.zip` packages in a directory.
-
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `package_dir` | str | No | output directory | Directory containing `.pkg.zip` files |
-
-**Returns:**
-
-```json
-{
-  "count": 5,
-  "results": [
-    {"package_path": "...", "artifacts_distributed": 3, "errors": []}
-  ],
-  "failed": 0,
-  "deprecated": "distribute_batch is deprecated and will be removed in sdc-agents 4.9.0. ..."
-}
 ```
 
 ### `bootstrap_triplestore`
@@ -717,15 +651,15 @@ What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assembl
 
 ### Approvals
 
-`assemble_model` and `settle_instance` spend from the wallet of the API key's owner. Since SDCStudio 4.34.0, a build key's charge above the key's approval threshold (5,000 credits on a new key) is not made: SDCStudio answers HTTP 403 `approval_required`, nothing is spent, and the tool raises `ApprovalRequiredError` (a `PermissionError`) with:
+`assemble_model` and `settle_instance` spend from the wallet of the API key's owner. Since SDCStudio 4.34.0, a build key's charge above the key's approval threshold (5,000 credits on a new key) is not made: SDCStudio answers HTTP 403 `approval_required`, nothing is spent, and the tool is refused. Over MCP the client reads a tool error starting `Approval required:` that names the approval page, the `approval_id` and the cost, and for `settle_instance` the `idempotency_key` to send again. In Python the tool raises `ApprovalRequiredError` (a `PermissionError`) with:
 
 - `approval_url`: the page where the person approves it, signed in to SDCStudio. A page that is not on the configured `base_url` is named, quoted, and never offered as a link.
 - `approval_id`: what to send back.
 - `estimated_cost_credits`: the cost.
 
-Once the person has approved, call the same tool again with the same arguments and `approval_id` (for `settle_instance`, the same `idempotency_key` as well, which the error names). SDCStudio binds the approval to the request, so a changed argument is refused as `approval_mismatch`, and an approval spends once (`approval_used`). A denied, used, mismatched or expired approval raises `ValueError` saying so; nothing is spent. A job that runs with nobody to approve needs a build key with auto-spend.
+Once the person has approved, call the same tool again with the same arguments and `approval_id` (for `settle_instance`, the same `idempotency_key` as well, which the error names). SDCStudio binds the approval to the request, so a changed argument is refused as `approval_mismatch`, and an approval spends once (`approval_used`). A denied, used, mismatched or expired approval is refused saying so (in Python, `ValueError`); nothing is spent. A job that runs with nobody to approve needs a build key with auto-spend.
 
-Any other 403 raises `PermissionError` with the server's words, quoted: a run key (`sdcstudio_run_...`), which SDCStudio refuses on the REST API; an older key made for a hosted AI platform; a key past its spending limit (`key_spend_limit`); or a key without the scope.
+Any other 403 is refused (in Python, `PermissionError`) with the server's words, quoted: a run key (`sdcstudio_run_...`), which SDCStudio refuses on the REST API; an older key made for a hosted AI platform; a key past its spending limit (`key_spend_limit`); or a key without the scope.
 
 ### `assemble_model`
 
@@ -765,9 +699,11 @@ The Assembly API **publishes** the model (decision D4 in [COMPONENT_ASSEMBLY_DES
 
 ---
 
-## Semantic Discovery Agent (ADK-only)
+## Semantic Discovery Agent (ADK-only, deprecated)
 
-Searches a configured Vertex AI Search data store for semantically relevant SDC4 resources and catalog components. This agent is **ADK-native only** — it cannot be served via MCP because `VertexAiSearchTool` requires a non-None `ToolContext` for execution.
+> **Deprecated in 4.9.0, removed in 4.10.0** with the dependency on Google ADK. It is not served over MCP. Component discovery is work your own model can do with the `catalog` and `assembly` servers.
+
+Searches a configured Vertex AI Search data store for semantically relevant SDC4 resources and catalog components. It runs only inside a Google ADK agent.
 
 Requires `google-cloud-aiplatform` (`pip install sdc-agents[vertex-ai-search]`) and GCP Application Default Credentials.
 

@@ -15,10 +15,10 @@ SAMPLE_CONFIG = str(FIXTURES / "sample_config.yaml")
 
 
 def test_main_help():
-    """Main --help exits 0 and lists all 4 subcommands."""
+    """Main --help exits 0 and lists all 5 subcommands."""
     result = CliRunner().invoke(main, ["--help"])
     assert result.exit_code == 0
-    for cmd in ("serve", "audit", "info", "validate-config"):
+    for cmd in ("serve", "manifest", "audit", "info", "validate-config"):
         assert cmd in result.output
 
 
@@ -159,8 +159,8 @@ def test_info_loads_config():
     assert "knowledge" in result.output
     assert "assembly" in result.output
     assert "test_triplestore" in result.output or "test_archive" in result.output
-    assert "Agents (9)" in result.output
-    assert "semantic_discovery" in result.output
+    assert "Toolsets (8)" in result.output
+    assert "distribution     2 tools" in result.output
 
 
 def test_validate_config_success():

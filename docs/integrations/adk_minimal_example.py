@@ -1,5 +1,9 @@
 """Minimal ADK integration example — SDC Agents + BigQuery.
 
+Deprecated in 4.9.0: passing SDC Agents toolsets to an ADK LlmAgent goes in
+4.10.0. Connect ADK to the toolset MCP servers (sdc-agents serve <toolset>)
+with ADK's own MCP client instead.
+
 Demonstrates composing ADK data access tools with SDC governance
 toolsets in a single agent. The agent can introspect a BigQuery table,
 find matching SDC4 schemas, and map columns to published components.
@@ -29,7 +33,7 @@ def build_agent() -> LlmAgent:
     """Build an agent that combines data introspection with schema governance."""
     config = SDCAgentsConfig(
         sdcstudio={
-            "base_url": "https://sdcstudio.com",
+            "base_url": "https://sdcstudio.axius-sdc.com",
             "api_key": "${SDC_API_KEY}",
         },
         datasources={
