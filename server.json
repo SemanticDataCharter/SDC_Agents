@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SemanticDataCharter/sdc-agents",
+  "description": "Purpose-scoped toolsets for building SDC4 models from your data sources, one MCP server each.",
+  "repository": {
+    "url": "https://github.com/SemanticDataCharter/SDC_Agents",
+    "source": "github"
+  },
+  "version": "4.8.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "sdc-agents",
+      "version": "4.8.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve",
+          "description": "Serve one toolset as an MCP stdio server."
+        },
+        {
+          "type": "positional",
+          "valueHint": "toolset",
+          "description": "The toolset this server serves; each runs as its own server with only its own tools and credentials.",
+          "isRequired": true,
+          "choices": ["assembly", "catalog", "distribution", "generator", "introspect", "knowledge", "mapping", "validation"]
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "SDC_AGENTS_CONFIG",
+          "description": "Path to the sdc-agents.yaml configuration file: datasources, cache, output directory and the SDCStudio connection. Default: sdc-agents.yaml in the working directory.",
+          "isRequired": false,
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

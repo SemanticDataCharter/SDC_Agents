@@ -75,38 +75,6 @@ def _distribution(tmp_path: Path) -> DistributionToolset:
     return DistributionToolset(config=_config(tmp_path), http_client=_recording_client([]))
 
 
-@pytest.mark.parametrize("bad", ["../x.xml", "sub/x.xml", "..", ""])
-async def test_a_manifest_filename_must_be_one_name(tmp_path, bad):
-    dest = tmp_path / "archive"
-    with pytest.raises(PermissionError):
-        _distribution(tmp_path)._deliver_to_filesystem(
-            str(dest), "clxyz123abc", "inst001", bad, b"data", True
-        )
-    assert not (tmp_path / "x.xml").exists()
-    assert not dest.exists() or not any(dest.iterdir())
-
-
-async def test_manifest_ids_in_the_path_must_be_one_name(tmp_path):
-    pattern = str(tmp_path / "archive" / "{ct_id}" / "{instance_id}")
-    with pytest.raises(PermissionError):
-        _distribution(tmp_path)._deliver_to_filesystem(
-            pattern, "../../escape", "inst001", "instance.xml", b"data", True
-        )
-    with pytest.raises(PermissionError):
-        _distribution(tmp_path)._deliver_to_filesystem(
-            pattern, "clxyz123abc", "../..", "instance.xml", b"data", True
-        )
-    assert not (tmp_path / "escape").exists()
-
-
-async def test_a_plain_manifest_entry_is_still_delivered(tmp_path):
-    pattern = str(tmp_path / "archive" / "{ct_id}" / "{instance_id}")
-    result = _distribution(tmp_path)._deliver_to_filesystem(
-        pattern, "clxyz123abc", "inst001", "instance.xml", b"data", True
-    )
-    assert Path(result["path"]).read_bytes() == b"data"
-
-
 TREE = {"label": "t", "components": [{"ct_id": "clxdstr001"}], "clusters": []}
 ESTIMATE = {
     "estimate_id": "7f3a9c1e2b4d",

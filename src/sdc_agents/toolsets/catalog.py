@@ -26,8 +26,6 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
-from google.adk.tools import FunctionTool
-from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.artifacts import fetch_artifact_bytes
 from sdc_agents.common.audit import AuditLogger
@@ -35,13 +33,24 @@ from sdc_agents.common.cache import CacheManager, check_inside
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.common.ids import check_ct_id
 from sdc_agents.common.quote import with_notice
+from sdc_agents.common.toolset import Toolset
 
 
-class CatalogToolset(BaseToolset):
+class CatalogToolset(Toolset):
     """Scoped toolset for SDCStudio Catalog API interactions.
 
     All tools are read-only. Schemas are immutable and cached by ct_id.
     """
+
+    TOOLS = (
+        "catalog_list_schemas",
+        "catalog_get_schema",
+        "catalog_download_schema_rdf",
+        "catalog_download_schema_xsd",
+        "catalog_download_skeleton",
+        "catalog_download_ontologies",
+        "catalog_check_wallet",
+    )
 
     def __init__(
         self,
@@ -57,21 +66,6 @@ class CatalogToolset(BaseToolset):
         self._cache.ensure_dirs()
         self._audit = AuditLogger(config.audit.path, config.audit.log_level)
         self._http = http_client or httpx.AsyncClient(base_url=self._base_url)
-
-    async def get_tools(self, readonly_context=None) -> list:
-        """Return the catalog tools as FunctionTool instances."""
-        tools = [
-            FunctionTool(self.catalog_list_schemas),
-            FunctionTool(self.catalog_get_schema),
-            FunctionTool(self.catalog_download_schema_rdf),
-            FunctionTool(self.catalog_download_schema_xsd),
-            FunctionTool(self.catalog_download_skeleton),
-            FunctionTool(self.catalog_download_ontologies),
-            FunctionTool(self.catalog_check_wallet),
-        ]
-        if readonly_context and self.tool_filter:
-            return [t for t in tools if self._is_tool_selected(t, readonly_context)]
-        return tools
 
     async def close(self) -> None:
         await self._http.aclose()

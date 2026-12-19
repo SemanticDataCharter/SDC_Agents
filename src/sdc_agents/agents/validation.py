@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.validation import ValidationToolset
 
@@ -13,6 +14,9 @@ def create_validation_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Validation Agent for SDC4 XML instance validation.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The agent validates instances locally with sdcvalidator against the
     model's published schema (free, offline once the schema is cached) and
@@ -26,7 +30,9 @@ def create_validation_agent(
     Returns:
         Configured LlmAgent with ValidationToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_validation_agent",
+        ValidationToolset(config=config),
         name="validation_agent",
         model=model,
         description=(
@@ -62,5 +68,4 @@ def create_validation_agent(
             "Validation is free; settle only when the user asks for a receipt. "
             "Always check the error list even when validation succeeds."
         ),
-        tools=[ValidationToolset(config=config)],
     )

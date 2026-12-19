@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.mapping import MappingToolset
 
@@ -13,6 +14,9 @@ def create_mapping_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Mapping Agent for column-to-SDC4-component mapping.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The agent suggests mappings based on type compatibility and name
     similarity, and can persist confirmed mappings to cache.
@@ -25,7 +29,9 @@ def create_mapping_agent(
     Returns:
         Configured LlmAgent with MappingToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_mapping_agent",
+        MappingToolset(config=config),
         name="mapping_agent",
         model=model,
         description=(
@@ -47,5 +53,4 @@ def create_mapping_agent(
             "can suggest mappings. Always explain your mapping rationale, "
             "including type compatibility and name similarity scores."
         ),
-        tools=[MappingToolset(config=config)],
     )

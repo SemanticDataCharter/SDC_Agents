@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.knowledge import KnowledgeToolset
 
@@ -13,6 +14,9 @@ def create_knowledge_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Knowledge Agent for ingesting customer contextual resources.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The Knowledge Agent indexes data dictionaries, glossaries, ontologies,
     and other text-based resources into a local vector store, enabling
@@ -25,7 +29,9 @@ def create_knowledge_agent(
     Returns:
         Configured LlmAgent instance.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_knowledge_agent",
+        KnowledgeToolset(config=config),
         name="knowledge_agent",
         model=model,
         description=(
@@ -47,5 +53,4 @@ def create_knowledge_agent(
             "Always ingest sources before querying. Report the number of chunks "
             "indexed and the source status after ingestion."
         ),
-        tools=[KnowledgeToolset(config=config)],
     )

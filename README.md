@@ -1,6 +1,6 @@
 # SDC Agents
 
-**Purpose-scoped ADK agents that read your existing data sources and help you build SDC4 model components and models in SDCStudio.**
+**Purpose-scoped toolsets, each its own MCP server, that read your existing data sources and help you build SDC4 model components and models in SDCStudio. Drive them from any MCP client and any model.**
 
 [![PyPI](https://img.shields.io/pypi/v/sdc-agents.svg)](https://pypi.org/project/sdc-agents/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -12,10 +12,10 @@
 
 ## What is SDC Agents?
 
-SDC Agents is an open-source suite of **nine purpose-scoped agents** built on Google's [Agent Development Kit (ADK)](https://google.github.io/adk-docs/) for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. The agents:
+SDC Agents is an open-source suite of **eight purpose-scoped toolsets** for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. Each toolset is served as its own [MCP](https://modelcontextprotocol.io/) server over stdio, so the agent is whatever MCP client you run (Claude Desktop, Claude Code, Cursor, an IDE, your own code) with whatever model it uses. No toolset calls a model. The toolsets:
 
 1. **Introspect structure.** Read the structure of SQL databases, BigQuery, MongoDB collections, CSV and JSON files (read-only; sample values go back to the caller but are stripped from the cache and audit log).
-2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge Agent), and search a Vertex AI Search data store for SDC4 resources (Semantic Discovery Agent).
+2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge).
 3. **Suggest mappings.** Rank published SDC4 components for each column by type compatibility and name similarity.
 4. **Assemble models.** Find reusable catalog components, propose a Cluster hierarchy, and call SDCStudio's Assembly API, which creates any new components and **publishes** the data model.
 
@@ -23,33 +23,32 @@ The instance tools (Generator and Validation agents) produce **sample records fo
 
 > **Not for operational ingest.** SDC Agents are not the path for a customer's live data. In production, data reaches Governed Data Records through ETL you build into the application SDCStudio generates from a published model: a Django app stack (PostgreSQL; Lightweight adds Apache Fuseki, Enterprise adds GraphDB) or a Supabase kit (TypeScript, where every record goes through a `gate` Edge Function; no graph database yet). See SDCStudio's [App Generation guide](https://github.com/Axius-SDC/SDCStudio/blob/main/docs/user-guides/app-generation.md).
 
-Each agent is an ADK `LlmAgent` with a narrowly scoped `BaseToolset`, auditable activity, and enforced isolation boundaries. No single agent can reach across scope boundaries — a compromised or misbehaving agent has blast radius limited to its purpose.
+Each toolset is its own server process with a narrowly scoped set of tools, its own credentials, auditable activity, and enforced isolation boundaries. No server can reach across scope boundaries: a compromised or misbehaving one has a blast radius limited to its purpose.
 
-**MCP compatibility**: Each toolset can also be exported as an MCP server for framework-agnostic integration with non-ADK clients.
+> **Moving from the ADK agent factories.** 4.9.0 deprecates the Google ADK agent factories (`create_<name>_agent()`), `Toolset.get_tools()` and the Semantic Discovery Agent; 4.10.0 removes them with the dependency on ADK. Serve the toolsets over MCP instead. ADK users can connect an ADK agent to these servers with ADK's own MCP client.
 
 ---
 
-## Architecture: Nine Agents
+## Architecture: Eight Toolsets
 
-| Agent | Purpose | Network | Datasource Access |
+| Toolset (`sdc-agents serve <name>`) | Purpose | Network | Datasource Access |
 |---|---|---|---|
 | **Catalog Agent** | Discover published SDC4 schemas and download artifacts from SDCStudio | HTTPS (optional token auth) | None |
 | **Introspect Agent** | Examine customer datasources and extract structure (read-only) | None | Read-only |
 | **Mapping Agent** | Suggest and manage column-to-component mappings | None | None |
 | **Generator Agent** | Produce sample SDC4 XML records from a CSV or JSON file, for testing a model | None | Read-only |
 | **Validation Agent** | Validate sample records locally against their published schemas; settle an exchange on the Verifiable Settlement Layer for a signed receipt | HTTPS (public catalog for schemas; token auth for settlement) | None |
-| **Distribution Agent** | Load SDC4 ontologies and schema RDF into a development triplestore; check destination connectivity (package tools deprecated) | Configured destinations only | None |
+| **Distribution Agent** | Load SDC4 ontologies and schema RDF into a development triplestore; check destination connectivity | Configured destinations only | None |
 | **Knowledge Agent** | Index customer context (CSV, JSON, TTL, Markdown, PDF, DOCX) into a local vector store | None | Read-only (files) |
 | **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, assemble and publish models through the Assembly API | HTTPS (Assembly API) | None |
-| **Semantic Discovery Agent** | Search Vertex AI Search for SDC4 resources (ADK-only) | GCP (Vertex AI Search) | None |
 
 ### Security Principles
 
 1. **No agent has both datasource access and network access**
 2. **Read-only datasource access** — no agent can write to customer data
-3. **Tools are declarative Python functions** — ADK derives schemas from type hints and docstrings
+3. **Tools are declared in a manifest** per toolset: names, input schemas, descriptions and server instructions, with a SHA-256 each release publishes (`sdc-agents manifest`)
 4. **Structured audit log** — every tool call logged with agent, tool, inputs, outputs, timestamp
-5. **No credential sharing** — each `BaseToolset` receives only its own credential scope
+5. **No credential sharing** — each toolset's server receives only its own credential scope
 6. **Fail closed** — errors are returned, never retried with escalated privileges
 
 ### IEEE 7000-2021 Alignment
@@ -108,16 +107,13 @@ See [docs/dev/SDC_AGENTS_PRD.md](docs/dev/SDC_AGENTS_PRD.md) for the full API co
 ### Prerequisites
 
 - Python 3.11+
-- Google ADK 1.28.1+ (`pip install google-adk`), the floor set by CVE-2026-4810
+- An MCP client to drive the servers
 
 ### Installation
 
-SDC_Agents needs **its own environment**. It depends on `google-adk`, which
-SDCStudio deliberately removed during the 2026-08 AI-stack modernization
-because its pin cascade was holding other packages back and blocking
-Dependabot. Running these tests in the SDCStudio environment fails on a missing
-ADK; running them in an unrelated environment gives a mismatched ADK and a wall
-of environmental failures.
+Install SDC Agents in **its own environment**. Until 4.10.0 it still depends on
+`google-adk`, for the deprecated agent factories only, and ADK's pins can clash
+with other packages.
 
 ```bash
 conda env create -f environment.yml
@@ -179,70 +175,54 @@ destinations:
 
 Environment variables use `${VAR}` syntax. Missing variables cause an immediate `KeyError` (fail closed).
 
-### Usage (ADK — Primary)
+### Usage (MCP)
 
-```python
-from sdc_agents.common.config import load_config
-from sdc_agents.agents.introspect import create_introspect_agent
-from sdc_agents.agents.knowledge import create_knowledge_agent
-from sdc_agents.agents.catalog import create_catalog_agent
-from sdc_agents.agents.mapping import create_mapping_agent
-from sdc_agents.agents.assembly import create_assembly_agent
-from sdc_agents.agents.generator import create_generator_agent
-from sdc_agents.agents.validation import create_validation_agent
-
-config = load_config("sdc-agents.yaml")
-
-# Each factory returns an LlmAgent with its scoped BaseToolset
-# Design time: build and publish a model
-introspect_agent = create_introspect_agent(config)
-knowledge_agent = create_knowledge_agent(config)
-catalog_agent = create_catalog_agent(config)
-mapping_agent = create_mapping_agent(config)
-assembly_agent = create_assembly_agent(config)
-
-# Optional: sample records for testing the published model
-generator_agent = create_generator_agent(config)
-validation_agent = create_validation_agent(config)
-```
-
-Or construct agents directly with toolsets:
-
-```python
-from sdc_agents.common.config import load_config
-from sdc_agents.toolsets.catalog import CatalogToolset
-from google.adk.agents import LlmAgent
-
-config = load_config("sdc-agents.yaml")
-
-catalog_agent = LlmAgent(
-    name="catalog",
-    model="gemini-2.0-flash",
-    description="Discovers SDC4 schemas from SDCStudio Catalog API.",
-    instruction="Discover published SDC4 schemas and download artifacts.",
-    tools=[CatalogToolset(config=config)],
-)
-```
-
-### Usage (MCP — Secondary)
-
-Each agent can be served as an MCP stdio server for non-ADK clients:
+Each toolset is one MCP stdio server:
 
 ```bash
-# Start the Catalog Agent as an MCP server
-sdc-agents serve --mcp catalog
-
-# Start the Introspect Agent as an MCP server
-sdc-agents serve --mcp introspect
-
-# Any of the 8 MCP agents: assembly, catalog, distribution, generator, introspect, knowledge, mapping, validation
-sdc-agents serve --mcp validation
+# assembly, catalog, distribution, generator, introspect, knowledge, mapping or validation
+sdc-agents serve catalog
+sdc-agents --config path/to/sdc-agents.yaml serve introspect
 ```
+
+Configure one entry per toolset in your MCP client, for example in Claude Desktop's
+`claude_desktop_config.json` or Cursor's `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "sdc-catalog": {
+      "command": "sdc-agents",
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "catalog"]
+    },
+    "sdc-introspect": {
+      "command": "sdc-agents",
+      "args": ["--config", "/path/to/sdc-agents.yaml", "serve", "introspect"]
+    }
+  }
+}
+```
+
+Each server lists only its own tools and tells the client how to use them (its MCP
+instructions). `sdc-agents serve --mcp <toolset>`, the earlier spelling, still works
+until 4.10.0 and warns. See [MCP Integration](docs/user/mcp-integration.md) for every
+client, Docker, and running several servers at once.
+
+### Manifests
+
+```bash
+sdc-agents manifest --hash          # each server's SHA-256
+sdc-agents manifest validation      # one server's tools and instructions, with its hash
+```
+
+The manifest is exactly what a server serves: tool names, input schemas, descriptions
+and instructions. Each release attaches the manifests and their hashes to its GitHub
+release, so a host that pins tools can see when they change.
 
 ### CLI Commands
 
 ```bash
-# Show configuration summary and agent inventory
+# Show configuration summary and toolset inventory
 sdc-agents info
 sdc-agents info --config path/to/sdc-agents.yaml
 
@@ -259,10 +239,10 @@ sdc-agents audit show --audit-path ./logs/audit.jsonl  # custom path
 
 ### Docker
 
-A single image serves all 8 MCP-servable agents. Select the agent at runtime with `SDC_AGENT`:
+A single image serves all eight toolsets. Select the toolset at runtime with `SDC_AGENT`:
 
 ```bash
-# Serve a single agent as an MCP server
+# Serve one toolset as an MCP server
 docker run -v ./sdc-agents.yaml:/home/sdc/sdc-agents.yaml:ro \
   -e SDC_AGENT=catalog \
   ghcr.io/semanticdatacharter/sdc-agents
@@ -381,6 +361,8 @@ code at every log level; the reason, which can quote the source value, only at
 
 ### What's Implemented
 
+**MCP servers**: `sdc-agents serve <toolset>` serves one toolset as JSON-RPC 2.0 over stdio, with no agent framework and no MCP SDK; its tools and instructions come from the toolset's manifest (`sdc_agents/manifests/`), and `sdc-agents manifest` prints them with their SHA-256
+
 **Common infrastructure**:
 - Pydantic config with `${VAR}` substitution (fail closed), append-only JSONL audit logger with credential redaction, cache manager with path helpers
 
@@ -394,17 +376,17 @@ code at every log level; the reason, which can quote the source value, only at
 
 **ValidationToolset** (3 tools): `validate_instance`, `settle_instance`, `validate_batch` — local validation with sdcvalidator (the instance's `dm-<ct_id>` names the schema, fetched once from the public catalog), recover mode, settlement on the Verifiable Settlement Layer with the receipt written beside the record, path confinement
 
-**DistributionToolset** (5 tools): `bootstrap_triplestore` (load SDC4 ontologies and schema RDF into Fuseki or GraphDB, idempotent), `list_destinations` (connectivity check); deprecated, removal planned for 4.9.0: `inspect_package`, `distribute_package`, `distribute_batch`, which route `.pkg.zip` packages that nothing produces since the validation service (VaaS) was retired
+**DistributionToolset** (2 tools): `bootstrap_triplestore` (load SDC4 ontologies and schema RDF into Fuseki or GraphDB, idempotent), `list_destinations` (connectivity check). 4.9.0 removed the package tools (`inspect_package`, `distribute_package`, `distribute_batch`), deprecated since 4.6.0
 
 **KnowledgeToolset** (3 tools): `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` — local Chroma vector store
 
 **AssemblyToolset** (5 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model (synchronously when every component is reused, as a background task when some must be created)
 
-**SemanticDiscoveryToolset** (1 tool, ADK-only): `vertex_ai_search`
+**SemanticDiscoveryToolset** (1 tool, ADK-only; deprecated, removed in 4.10.0): `vertex_ai_search`
 
-**Agent factories**: one `create_<name>_agent()` per agent in `sdc_agents.agents`
+**Agent factories** (deprecated, removed in 4.10.0): one `create_<name>_agent()` per toolset in `sdc_agents.agents`, for Google ADK
 
-**9 toolsets with 35 disjoint tools** — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
+**8 served toolsets with 32 disjoint tools** (plus the deprecated Semantic Discovery) — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
 
 **Consumer-first**: all tests use `httpx.MockTransport` — zero live SDCStudio, Fuseki, or Neo4j dependency
 
@@ -415,7 +397,7 @@ code at every log level; the reason, which can quote the source value, only at
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
 - **[Form2SDCTemplate](https://github.com/SemanticDataCharter/Form2SDCTemplate)** — PDF/DOCX to SDC template conversion
-- **[Google ADK](https://google.github.io/adk-docs/)** — Agent Development Kit (agent framework)
+- **[Google ADK](https://google.github.io/adk-docs/)** — Agent Development Kit; its own MCP client can drive these servers
 
 ---
 

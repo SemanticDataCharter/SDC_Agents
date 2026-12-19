@@ -3,6 +3,8 @@
 Wraps ADK's VertexAiSearchTool to search a configured Vertex AI Search
 data store for semantically relevant SDC4 resources.
 
+Deprecated: removed in 4.10.0 with the dependency on Google ADK.
+
 ADK-native only — VertexAiSearchTool requires a non-None ToolContext for
 run_async(), making it incompatible with the MCP stdio adapter.
 """
@@ -13,6 +15,7 @@ from google.adk.tools import VertexAiSearchTool
 from google.adk.tools.base_toolset import BaseToolset
 
 from sdc_agents.common.config import SDCAgentsConfig
+from sdc_agents.common.toolset import DISCOVER_WITH_YOUR_MODEL, adk_deprecated
 
 
 class SemanticDiscoveryToolset(BaseToolset):
@@ -23,6 +26,10 @@ class SemanticDiscoveryToolset(BaseToolset):
         config: SDCAgentsConfig,
         **kwargs,
     ):
+        adk_deprecated(
+            "SemanticDiscoveryToolset",
+            instead=DISCOVER_WITH_YOUR_MODEL,
+        )
         super().__init__(**kwargs)
         vas_config = config.vertex_ai_search
         if not vas_config.enabled:

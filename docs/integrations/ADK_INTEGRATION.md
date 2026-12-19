@@ -2,8 +2,15 @@
 
 **Build SDC4 data models from the data sources you already have.**
 
+> **Deprecated in 4.9.0.** Building ADK agents from the SDC Agents toolsets (the
+> `create_<name>_agent()` factories, `Toolset.get_tools()`, or passing a toolset to
+> `LlmAgent(tools=[...])`) still works in 4.9.x and warns; 4.10.0 removes it with the
+> dependency on Google ADK. To keep using ADK, connect your agent to the toolset MCP
+> servers (`sdc-agents serve <toolset>`) with ADK's own MCP client. See
+> [MCP Integration](../user/mcp-integration.md).
+
 SDC Agents bridges ADK data tools (BigQuery, SQL, CSV) and the
-[SDCStudio](https://sdcstudio.com) platform at **design time**: introspect a
+[SDCStudio](https://sdcstudio.axius-sdc.com) platform at **design time**: introspect a
 source's structure, find reusable published components, and assemble and
 publish a data model through SDCStudio's Assembly API. The generator and
 validator produce sample records for testing a model. They are not an
@@ -75,7 +82,7 @@ SDC Agents uses a YAML config file with environment variable substitution:
 
 ```yaml
 sdcstudio:
-  base_url: "https://sdcstudio.com"
+  base_url: "https://sdcstudio.axius-sdc.com"
   api_key: "${SDC_API_KEY}"
 
 datasources:
@@ -103,9 +110,9 @@ Each toolset can be served as an MCP tool server for use with any
 MCP-compatible client:
 
 ```bash
-sdc-agents serve --mcp catalog
-sdc-agents serve --mcp introspect
-sdc-agents serve --mcp validation
+sdc-agents serve catalog
+sdc-agents serve introspect
+sdc-agents serve validation
 ```
 
 ## What SDC Agents Add at Design Time
@@ -124,5 +131,5 @@ Once published, a model's XSD, RDF, JSON-LD, SHACL and GQL artifacts come from S
 
 - [SDC Agents on PyPI](https://pypi.org/project/sdc-agents/)
 - [SDC Agents GitHub](https://github.com/SemanticDataCharter/SDC_Agents)
-- [SDCStudio](https://sdcstudio.com)
+- [SDCStudio](https://sdcstudio.axius-sdc.com)
 - [SDC4 Reference Model](https://semanticdatacharter.org)

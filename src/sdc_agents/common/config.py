@@ -46,7 +46,9 @@ class SDCStudioConfig(BaseModel):
 
     base_url: str = "https://sdcstudio.axius-sdc.com"
     api_key: Optional[str] = None  # SDCStudio API key (settlement, assembly, wallet)
-    toolbox_url: Optional[str] = None  # MCP Toolbox server URL (optional)
+    # Read by nothing since the toolbox extra was removed (4.9.0); accepted so existing
+    # configuration files still load.
+    toolbox_url: Optional[str] = None
     default_library_project: Optional[str] = None  # Default project for contextual components
 
 

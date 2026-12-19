@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from google.adk.agents import LlmAgent
 
+from sdc_agents.agents._adk import make_agent
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.toolsets.generator import GeneratorToolset
 
@@ -13,6 +14,9 @@ def create_generator_agent(
     model: str = "gemini-2.0-flash",
 ) -> LlmAgent:
     """Create a Generator Agent for SDC4 XML instance production.
+
+    Deprecated: removed in 4.10.0 with the dependency on Google ADK. Serve the
+    toolset over MCP instead (``sdc-agents serve <toolset>``).
 
     The agent generates XML instances by substituting datasource values
     into skeleton XML templates using confirmed field mappings. It can
@@ -25,7 +29,9 @@ def create_generator_agent(
     Returns:
         Configured LlmAgent with GeneratorToolset.
     """
-    return LlmAgent(
+    return make_agent(
+        "create_generator_agent",
+        GeneratorToolset(config=config),
         name="generator_agent",
         model=model,
         description=(
@@ -56,5 +62,4 @@ def create_generator_agent(
             "'structural_errors' and 'untagged_errors' mean the instance does "
             "not conform; report the errors."
         ),
-        tools=[GeneratorToolset(config=config)],
     )
