@@ -16,6 +16,8 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-19
+
 No agent framework: Google ADK is gone, with the paths 4.9.0 deprecated. A Vocabulary toolset builds a SKOS
 vocabulary from the terms certified in NVIDIA Auto Ontology, and a runner drives the toolsets with your own model
 when there is no MCP client.
