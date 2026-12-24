@@ -16,6 +16,9 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+### Documentation
+- The README opens with "Which one do I need?": SDC Agents when you start from data you already have, sdcmodeler when you start from something you are building.
+
 ## [4.10.0] - 2026-12-19
 
 No agent framework: Google ADK is gone, with the paths 4.9.0 deprecated. A Vocabulary toolset builds a SKOS
