@@ -472,7 +472,6 @@ code at every log level; the reason, which can quote the source value, only at
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
 - **[sdcmodeler](https://github.com/Axius-SDC/sdcmodeler)** — the modeler's client for SDCStudio: start here when you are building an app or a feature rather than bringing existing data
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
-- **[Form2SDCTemplate](https://github.com/SemanticDataCharter/Form2SDCTemplate)** — PDF/DOCX to SDC template conversion
 - **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; the Vocabulary toolset reads its certified terms
 
 ---
