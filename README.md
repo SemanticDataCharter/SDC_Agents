@@ -10,6 +10,17 @@
 
 ---
 
+## Which one do I need?
+
+Two open-source tools build data models in SDCStudio. Choose by what you are starting from:
+
+| You are starting from | Use | What it does |
+|---|---|---|
+| **Data you already have**: a database, CSV or JSON files, a data dictionary | **SDC Agents** (this project) | Reads the structure of your data, suggests published components that match each column, and builds the model from them |
+| **Something you are building**: an app, or a new feature in one | **[sdcmodeler](https://github.com/Axius-SDC/sdcmodeler)** | Searches the catalog for components to reuse, shows you the cost, builds the model, and delivers its package, an application or a Supabase kit |
+
+Both work with any MCP client, such as Claude or Cursor, and both build from the same catalog of published components. You can use them together: model your existing data with SDC Agents, then use sdcmodeler to generate an application from that model.
+
 ## What is SDC Agents?
 
 SDC Agents is an open-source suite of **nine purpose-scoped toolsets** for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. Each toolset is served as its own [MCP](https://modelcontextprotocol.io/) server over stdio, so the agent is whatever MCP client you run (Claude Desktop, Claude Code, Cursor, an IDE, your own code) with whatever model it uses, or the built-in runner (`sdc-agents run`) with a model you choose. No toolset calls a model. The toolsets:
@@ -459,6 +470,7 @@ code at every log level; the reason, which can quote the source value, only at
 ## Related Projects
 
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
+- **[sdcmodeler](https://github.com/Axius-SDC/sdcmodeler)** — the modeler's client for SDCStudio: start here when you are building an app or a feature rather than bringing existing data
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
 - **[Form2SDCTemplate](https://github.com/SemanticDataCharter/Form2SDCTemplate)** — PDF/DOCX to SDC template conversion
 - **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; the Vocabulary toolset reads its certified terms
