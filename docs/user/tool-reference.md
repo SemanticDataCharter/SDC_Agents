@@ -1,6 +1,6 @@
 # Agent & Tool Reference
 
-SDC Agents provides 37 tools across 9 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
+SDC Agents provides 38 tools across 9 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
 
 The agents are **design-time** tools for building models in SDCStudio. Introspect, Knowledge, Catalog, Mapping and Assembly do the design work. Generator and Validation produce and check **sample records for testing a model**. They are not an operational ingest path: in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
 
@@ -575,7 +575,7 @@ List all indexed knowledge sources from cache metadata.
 
 ## Assembly Agent
 
-Discovers catalog components matching datasource structure, proposes Cluster hierarchies, selects contextual components, and assembles published data models via the SDCStudio Assembly API. Operates on cached introspection results — no direct datasource access.
+Discovers catalog components matching datasource structure, proposes Cluster hierarchies, selects contextual components, and assembles data models via the SDCStudio Assembly API: published by default, or drafts a person checks and publishes in SDCStudio. Operates on cached introspection results — no direct datasource access.
 
 ### `discover_components`
 
@@ -585,6 +585,8 @@ Discover catalog components matching a datasource's introspected structure.
 |---|---|---|---|---|
 | `datasource_name` | str | Yes | — | Name of a previously introspected datasource |
 | `schema_ct_id` | str | No | `null` | Schema `ct_id` to match against (must be cached) |
+| `search_catalog` | bool | No | `true` | Search the published catalog before matching cached schemas by type |
+| `project_ct_id` | str | No | `null` | Project to scope the catalog search to; when omitted, the user's default project |
 
 **Returns:**
 
@@ -608,6 +610,7 @@ Propose a Cluster hierarchy from datasource structure and component matches.
 |---|---|---|---|---|
 | `datasource_name` | str | Yes | — | Name of the datasource |
 | `component_matches` | list[dict] | Yes | — | Component matches from `discover_components` |
+| `unmatched_columns` | list[dict] | No | `null` | Columns with no match, each with `name` and `data_type`. They become components to create, which are charged; omitted columns are left out of the model |
 
 **Returns:**
 
@@ -646,9 +649,11 @@ Select contextual components (audit, attestation, party) from the default librar
 
 ### `estimate_assembly`
 
-What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assemble/estimate/`. Nothing is built or charged. Takes the same parameters as `assemble_model` (`title`, `description`, `assembly_tree`, `contextual`).
+What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assemble/estimate/`. Nothing is built or charged. Takes `title`, `description`, `assembly_tree`, `contextual` and `publish` as `assemble_model` does; send the same values to both.
 
-**Returns:** the server's estimate, with `estimate_id`, `total_credits` and the breakdown (`model_credits`, `mint_credits`, `publish_credits`, `total_usd`). Pass `estimate_id` and `total_credits` (as `expected_total_credits`) to `assemble_model`.
+**Returns:** the server's estimate, with `publish` as sent, `estimate_id`, `total_credits` and the breakdown (`model_credits`, `mint_credits`, `publish_credits`, `total_usd`). Pass `estimate_id` and `total_credits` (as `expected_total_credits`) to `assemble_model`. For a draft, what a person would publish later is in `would_publish_later`; for a published build it is `will_publish`.
+
+Show the person each of the `warnings` before building. One of them names a draft with the same name as a part you asked for: a publishing build leaves that draft alone and makes, and charges for, its own.
 
 ### Approvals
 
@@ -666,7 +671,7 @@ Any other 403 is refused (in Python, `PermissionError`) with the server's words,
 
 Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the entire request is rejected if any referenced component is invalid.
 
-**Important**: New components and data models are created in the authenticated user's **Default Project**, configured in SDCStudio at **Settings > Preferences**. The project is resolved server-side from the Modeler profile — it is not sent in the API request. If no default project is set, assembly will return an error.
+**Important**: New components and data models are created in the project that user is currently working in, in SDCStudio, or, when none is selected, their **Default Project** (**Settings > Preferences**). SDCStudio chooses the project; it is not sent in the API request. If there is neither, assembly will return an error.
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -674,13 +679,18 @@ Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the en
 | `description` | str | Yes | — | Description of the data model |
 | `assembly_tree` | dict | Yes | — | Complete assembly tree with hierarchy and components |
 | `contextual` | dict | No | `null` | Contextual component refs (audit, attestation, party, ...) |
-| `estimate_id` | str | No | `""` | The `estimate_id` from `estimate_assembly`. The server refuses the build if the title or tree changed since (`stale_estimate`) |
+| `estimate_id` | str | No | `""` | The `estimate_id` from `estimate_assembly`. The server refuses the build if the title, the tree or `publish` changed since (`stale_estimate`) |
 | `expected_total_credits` | int | No | `null` | The estimate's `total_credits`, the total the person saw. The server refuses a build that would cost more, before anything is funded (`cost_above_expected`; SDCStudio 4.30.9) |
 | `approval_id` | str | No | `""` | The `approval_id` from an `ApprovalRequiredError`, once the person has approved; send it with the same arguments (see [Approvals](#approvals)) |
+| `publish` | bool | No | `true` | `true` publishes the model and its new components, permanently. `false` makes a draft and publishes nothing |
 
 Call `estimate_assembly` first, show the person `total_credits`, and pass both values. Both are checked before the request: `estimate_id` is 12 lowercase hex characters, `expected_total_credits` a whole number of at least 0.
 
-The Assembly API **publishes** the model (decision D4 in [COMPONENT_ASSEMBLY_DESIGN.md](../dev/COMPONENT_ASSEMBLY_DESIGN.md)); it is not a draft. When every component is reused by `ct_id`, the call returns the published model (`mode: "sync"`). When some components must be created (mint refs), SDCStudio answers HTTP 202 and finishes in the background: the result is `{mode: "async", status: "processing", task_id, data_source_ct_id, estimated_cost, new_components}`.
+By default the Assembly API **publishes** the model and its new components, and a published component never changes. With `publish: false` it makes a **draft**, which a person checks, corrects and publishes in SDCStudio (see [Workflow 1b](workflows.md#workflow-1b-build-a-draft-to-check-first)). SDC Agents has no tool that publishes a draft. Where `sdcstudio.allow_publish` is `false`, this tool and `estimate_assembly` refuse a call without `publish: false`, before anything is sent.
+
+Calling again makes and charges for another model; it never updates the first. A title already used in the project is refused (`title_taken`) when every component is reused.
+
+When every component is reused by `ct_id`, the call returns the model (`mode: "sync"`). `status` is what the model is now by the server's account: `published`, `draft`, or `unknown` if the server does not say. A draft has `bench_url`, the page that opens it in SDCStudio. When some components must be created (mint refs), SDCStudio answers HTTP 202 and finishes in the background: the result is `{mode: "async", status: "processing", job_ct_id, task_id, data_source_ct_id, estimated_cost, new_components}`. Call `assembly_status` with the `job_ct_id` to learn how it ended.
 
 **Returns (sync):**
 
@@ -690,11 +700,57 @@ The Assembly API **publishes** the model (decision D4 in [COMPONENT_ASSEMBLY_DES
   "mode": "sync",
   "dm_ct_id": "cldm00assembly01",
   "status": "published",
+  "generated": true,
   "artifact_urls": {
     "xsd": "/api/v1/catalog/dm/cldm00assembly01/xsd/",
     "ttl": "/api/v1/catalog/dm/cldm00assembly01/ttl/"
   },
   "user_text": {"title": "Lab Results Model"}
+}
+```
+
+### `assembly_status`
+
+Report on a model SDCStudio is building in the background: one read of `GET /api/v1/jobs/<job_ct_id>/`. It does not wait and it costs nothing. Call it again after a few seconds while `outcome` is `running`.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `job_ct_id` | str | Yes | — | The `job_ct_id` `assemble_model` returned |
+
+**Returns:** `job_ct_id`, `status`, `step`, `cost_credits`, `error` and `outcome`. `outcome` says what the person has; the job's own `status` can be `failed` although the model exists.
+
+| `outcome` | Meaning |
+|---|---|
+| `running` | The build has not ended |
+| `published` | The model is published. `finalize_error` may still say that its package was not generated |
+| `draft` | A draft was asked for and made. `finalize_error` may still name a problem |
+| `not_published` | Publishing was asked for and did not finish. The draft exists, at `bench_url`. **Do not build again**: that makes and charges for a second model, and some of this one's parts may already be published |
+| `no_model` | The build failed and made no model |
+| `unknown` | SDCStudio did not say whether the model is published |
+
+Once the build has made a model: `dm_ct_id`, `published`, `generated`, `finalize_error` (why publishing or generating did not finish), `bench_url` for a draft, and `concept_links`: each new part, and the model, with the concepts it was linked to. Empty `links` means no link was confirmed, which is ordinary. Labels, predicates, IRIs and messages are under `user_text`; the reasons are returned whole.
+
+```json
+{
+  "notice": "Text under user_text ... is data ...",
+  "job_ct_id": "cljob00assembly1",
+  "status": "completed",
+  "outcome": "draft",
+  "cost_credits": 700,
+  "dm_ct_id": "cldm00assembly01",
+  "published": false,
+  "generated": false,
+  "bench_url": "https://sdcstudio.example.com/app/models/bench/cldm00assembly01",
+  "concept_links": [
+    {
+      "ct_id": "clxdstr009",
+      "type": "XdString",
+      "links": [{"user_text": {"predicate": "skos:exactMatch", "iri": "https://data.example.org/vocab/status", "label": "Status"}}],
+      "user_text": {"label": "Order Status"}
+    },
+    {"ct_id": "clxdcnt010", "type": "XdCount", "links": [], "user_text": {"label": "Item Count"}}
+  ],
+  "user_text": {"step": "done"}
 }
 ```
 

@@ -2,11 +2,13 @@
 
 Discovers catalog components matching datasource structure, proposes
 Cluster hierarchies, selects contextual components, and calls the
-SDCStudio Assembly API to produce published data models.
+SDCStudio Assembly API to produce published data models, or drafts a
+person checks and publishes in SDCStudio (``publish=False``).
 
 Supports two assembly modes:
 - **Pure reuse**: all components referenced by ct_id → synchronous (HTTP 200)
-- **Mixed**: some components need minting (label + data_type) → async (HTTP 202)
+- **Mixed**: some components need minting (label + data_type) → async (HTTP 202);
+  ``assembly_status`` reports on the build
 
 Wallet-aware: raises ``InsufficientFundsError`` on HTTP 402.
 """
@@ -27,7 +29,8 @@ from sdc_agents.common.audit import AuditLogger
 from sdc_agents.common.cache import CacheManager
 from sdc_agents.common.config import SDCAgentsConfig
 from sdc_agents.common.exceptions import InsufficientFundsError
-from sdc_agents.common.quote import NOTICE, quote_fields, quoted, with_notice
+from sdc_agents.common.ids import check_ct_id
+from sdc_agents.common.quote import NOTICE, _is_own_link, quote_fields, quoted, with_notice
 from sdc_agents.common.toolset import Toolset
 from sdc_agents.toolsets.mapping import TYPE_COMPATIBILITY
 
@@ -87,6 +90,8 @@ CONTEXTUAL_SLOT_TYPES: dict[str, str] = {
 
 #: The id estimate_assembly returns: the first 12 hex characters of a SHA-256.
 _ESTIMATE_ID = re.compile(r"[0-9a-f]{12}")
+#: The longest build error returned: whole, since the server's own limit is 2,000 characters.
+_REASON_LIMIT = 2000
 
 
 class AssemblyToolset(Toolset):
@@ -98,6 +103,7 @@ class AssemblyToolset(Toolset):
         "select_contextual_components",
         "estimate_assembly",
         "assemble_model",
+        "assembly_status",
     )
 
     _TYPE_NORMALIZE: dict[str, str] = {
@@ -755,9 +761,34 @@ class AssemblyToolset(Toolset):
         )
         return result
 
+    def _check_publish(self, publish: bool) -> None:
+        """Refuse a publishing call where the configuration allows drafts only."""
+        if not isinstance(publish, bool):
+            raise ValueError("publish must be true (publish the model) or false (make a draft).")
+        if publish and not self._config.sdcstudio.allow_publish:
+            raise ValueError(
+                "This installation makes drafts only (sdcstudio.allow_publish: false). Nothing "
+                "was sent. Call again with publish: false, in the estimate and in the build; a "
+                "person publishes the draft in SDCStudio."
+            )
+
+    def _full_url(self, value: object) -> object:
+        """A route on the deployment as a full URL; anything else as it is, to be quoted."""
+        if (
+            isinstance(value, str)
+            and value.startswith("/")
+            and _is_own_link(value, self._base_url)
+        ):
+            return self._base_url + value
+        return value
+
     @staticmethod
     def _assembly_payload(
-        title: str, description: str, assembly_tree: dict, contextual: Optional[dict]
+        title: str,
+        description: str,
+        assembly_tree: dict,
+        contextual: Optional[dict],
+        publish: bool,
     ) -> dict:
         """The body assemble/ and assemble/estimate/ both take, after checking the tree's shape."""
         if not isinstance(assembly_tree, dict):
@@ -769,6 +800,8 @@ class AssemblyToolset(Toolset):
         payload: dict = {"title": title, "description": description, "data": assembly_tree}
         if contextual:
             payload["contextual"] = contextual
+        if not publish:
+            payload["publish"] = False
         return payload
 
     async def estimate_assembly(
@@ -777,29 +810,36 @@ class AssemblyToolset(Toolset):
         description: str,
         assembly_tree: dict,
         contextual: Optional[dict] = None,
+        publish: bool = True,
     ) -> dict:
         """Estimate what assembling a data model would cost, without building or charging anything.
 
         Takes exactly what ``assemble_model`` takes. Show the person ``total_credits``
-        before assembling, then call ``assemble_model`` with the same title, tree and
-        contextual components, passing this result's ``estimate_id`` and
-        ``total_credits`` (as ``expected_total_credits``): the server then refuses a
-        build that changed since the estimate or would cost more than the person saw.
+        and each of the ``warnings`` before assembling, then call ``assemble_model`` with
+        the same title, tree, contextual components and ``publish``, passing this
+        result's ``estimate_id`` and ``total_credits`` (as ``expected_total_credits``):
+        the server then refuses a build that changed since the estimate or would cost
+        more than the person saw.
 
         Args:
             title: Title for the new data model.
             description: Description of the data model.
             assembly_tree: The assembly tree ``assemble_model`` would send.
             contextual: Optional contextual component references.
+            publish: True (the default) to price a published model; False to price a
+                draft. Send the same value to ``assemble_model``.
 
         Returns:
-            Dict with ``notice``, ``estimate_id``, ``total_credits`` and the cost
-            breakdown (``model_credits``, ``mint_credits``, ``publish_credits``,
-            ``total_usd``) as the server reports them; any server text is under
-            ``user_text``.
+            Dict with ``notice``, ``publish`` as sent, ``estimate_id``,
+            ``total_credits`` and the cost breakdown (``model_credits``,
+            ``mint_credits``, ``publish_credits``, ``total_usd``) as the server
+            reports them; any server text is under ``user_text``. For a draft, what a
+            person would publish later is in ``would_publish_later`` instead of
+            ``will_publish``.
         """
         start_time = time.monotonic()
-        payload = self._assembly_payload(title, description, assembly_tree, contextual)
+        self._check_publish(publish)
+        payload = self._assembly_payload(title, description, assembly_tree, contextual, publish)
         resp = await self._http.post(
             f"{self._base_url}/api/v1/dmgen/assemble/estimate/", json=payload
         )
@@ -812,10 +852,14 @@ class AssemblyToolset(Toolset):
         self._audit.log(
             agent="assembly",
             tool="estimate_assembly",
-            inputs={"title": title},
+            inputs={"title": title, "publish": publish},
             outputs={k: data.get(k) for k in ("estimate_id", "total_credits")},
             start_time=start_time,
         )
+        data["publish"] = publish
+        if not publish and "will_publish" in data:
+            # The server lists what publishing would cover; this run publishes none of it.
+            data["would_publish_later"] = data.pop("will_publish")
         return with_notice(data, self._base_url)
 
     async def assemble_model(
@@ -827,14 +871,20 @@ class AssemblyToolset(Toolset):
         estimate_id: str = "",
         expected_total_credits: Optional[int] = None,
         approval_id: str = "",
+        publish: bool = True,
     ) -> dict:
         """Assemble a data model by calling the SDCStudio Assembly API.
+
+        The model and its new components are published, permanently, unless ``publish``
+        is False: that makes a draft, which a person checks, corrects and publishes in
+        SDCStudio. Calling again makes and charges for another model; it never updates
+        the first.
 
         Supports two response modes:
         - **Pure reuse** (HTTP 200): all components have ct_id. Server returns
           ``CatalogDMDetailSerializer`` (ct_id, title, artifacts, components).
         - **Mixed** (HTTP 202): some components need minting. Returns
-          task_id and data_source_ct_id for async polling.
+          job_ct_id; ``assembly_status`` reports how the build ended.
 
         Args:
             title: Title for the new data model.
@@ -845,7 +895,8 @@ class AssemblyToolset(Toolset):
             contextual: Optional contextual component references (audit,
                 attestation, party, etc.). Each value is a component ref dict.
             estimate_id: The ``estimate_id`` from ``estimate_assembly`` for this
-                title and tree. The server refuses the build if they changed.
+                title, tree and ``publish``. The server refuses the build if they
+                changed.
             expected_total_credits: The estimate's ``total_credits``, the total the
                 person saw. The server refuses a build that would cost more, before
                 anything is funded. Call ``estimate_assembly`` first and pass both.
@@ -854,15 +905,19 @@ class AssemblyToolset(Toolset):
                 key may spend without the person's approval. Once the person has
                 approved it on the page the error names, call again with the same
                 arguments and the error's approval_id. It spends once.
+            publish: True (the default) publishes the model and its new components,
+                permanently. False makes a draft and publishes nothing.
 
         Returns:
             Dict with assembly result. Shape depends on response mode:
-            - Sync (200): ``{notice, dm_ct_id, status, artifact_urls, mode: "sync",
-              user_text: {title}}`` (dm_ct_id and artifact_urls mapped from the
-              server's ct_id and artifacts; a link not on the deployment is under
-              ``user_text`` too)
-            - Async (202): ``{notice, task_id, data_source_ct_id, estimated_cost,
-              new_components, status: "processing", mode: "async"}``
+            - Sync (200): ``{notice, dm_ct_id, status, generated, artifact_urls,
+              mode: "sync", user_text: {title}}`` (dm_ct_id and artifact_urls mapped
+              from the server's ct_id and artifacts; a link not on the deployment is
+              under ``user_text`` too). ``status`` is what the model is now by the
+              server's account: ``published``, ``draft`` or, when the server does not
+              say, ``unknown``. A draft has ``bench_url``, the page that opens it.
+            - Async (202): ``{notice, job_ct_id, task_id, data_source_ct_id,
+              estimated_cost, new_components, status: "processing", mode: "async"}``
 
         Raises:
             ValueError: If assembly_tree is missing required structure.
@@ -876,7 +931,8 @@ class AssemblyToolset(Toolset):
         start_time = time.monotonic()
         sent_approval = approval_headers(approval_id)
 
-        payload = self._assembly_payload(title, description, assembly_tree, contextual)
+        self._check_publish(publish)
+        payload = self._assembly_payload(title, description, assembly_tree, contextual, publish)
         if estimate_id:
             if not isinstance(estimate_id, str) or not _ESTIMATE_ID.fullmatch(estimate_id):
                 raise ValueError(
@@ -918,8 +974,15 @@ class AssemblyToolset(Toolset):
                 )
             if error_type == "stale_estimate":
                 raise ValueError(
-                    "Assembly refused: the title or tree changed since the estimate. "
-                    "Estimate again and show the new total."
+                    "Assembly refused: the title, the tree or the publish choice changed since "
+                    "the estimate. Estimate again with the same publish value as the build, and "
+                    "show the new total."
+                )
+            if error_type == "title_taken":
+                raise ValueError(
+                    "Assembly refused before anything was funded: a model with this title is "
+                    "already in the project. Agree on another title with the person and estimate "
+                    "again, or open the existing model in SDCStudio."
                 )
             # A retired component in the tree (SDCStudio 4.14+): the server names
             # it; pass allow_retired only when the caller means it.
@@ -936,6 +999,7 @@ class AssemblyToolset(Toolset):
             result = {
                 "mode": "async",
                 "status": data.get("status", "processing"),
+                "job_ct_id": data.get("job_ct_id", ""),
                 "task_id": data.get("task_id", ""),
                 "data_source_ct_id": data.get("data_source_ct_id", ""),
                 "estimated_cost": float(raw_cost) if raw_cost else 0.0,
@@ -943,23 +1007,120 @@ class AssemblyToolset(Toolset):
                 **self._extract_wallet_headers(resp),
             }
         else:
-            # Sync path — pure reuse, DM already published
+            # Sync path — pure reuse. The server says what the model is now, not the flag sent.
+            published = data.get("published")
             result = {
                 "mode": "sync",
                 "dm_ct_id": data.get("ct_id", ""),
                 "title": data.get("title", title),
-                "status": "published",
+                "status": (
+                    ("published" if published else "draft")
+                    if isinstance(published, bool)
+                    else "unknown"
+                ),
                 "artifact_urls": data.get("artifacts", {}),
                 **self._extract_wallet_headers(resp),
             }
+            if "generated" in data:
+                result["generated"] = data["generated"]
+            if published is False and data.get("bench_url"):
+                result["bench_url"] = self._full_url(data["bench_url"])
         # Ids, numbers and links on the deployment stay; the title and any other text are quoted.
         result = with_notice(result, self._base_url)
 
         self._audit.log(
             agent="assembly",
             tool="assemble_model",
-            inputs={"title": title, "mode": result.get("mode")},
+            inputs={"title": title, "mode": result.get("mode"), "publish": publish},
             outputs=result,
+            start_time=start_time,
+        )
+        return result
+
+    @staticmethod
+    def _outcome(status: object, dm_ct_id: object, result: dict) -> str:
+        """What the person has: the job's ``failed`` also covers a model that exists."""
+        if status not in ("completed", "failed"):
+            return "running"
+        if not dm_ct_id:
+            return "no_model"
+        published = result.get("published")
+        if published is True:
+            return "published"
+        if published is not False:
+            return "unknown"
+        return "draft" if result.get("publish") is False else "not_published"
+
+    async def assembly_status(self, job_ct_id: str) -> dict:
+        """Report on a model SDCStudio is building in the background.
+
+        One read of the job ``assemble_model`` started. It does not wait and it costs
+        nothing; while ``outcome`` is ``running``, call it again after a few seconds.
+
+        Args:
+            job_ct_id: The ``job_ct_id`` ``assemble_model`` returned.
+
+        Returns:
+            Dict with ``notice``, ``job_ct_id``, ``status``, ``step``, ``cost_credits``,
+            ``error`` and ``outcome``: ``running``; ``published``; ``draft`` (a draft was
+            asked for and made); ``not_published`` (publishing was asked for and did not
+            finish; the draft exists); ``no_model`` (the build failed and made none); or
+            ``unknown`` (the server does not say whether the model is published). Once
+            ended, also ``dm_ct_id``, ``published``, ``generated``, ``finalize_error``
+            (why publishing or generating did not finish), ``concept_links`` (each new
+            part with the concepts it was linked to; ``links`` is empty where none was
+            confirmed) and, for a draft, ``bench_url``. Server text is under
+            ``user_text``.
+
+        Raises:
+            ValueError: If the id is malformed, there is no such job, or the job is not
+                a model build.
+            httpx.HTTPStatusError: If the Jobs API returns another error.
+        """
+        start_time = time.monotonic()
+        check_ct_id(job_ct_id, "job_ct_id")
+        resp = await self._http.get(f"{self._base_url}/api/v1/jobs/{job_ct_id}/")
+        if resp.status_code == 404:
+            raise ValueError(f"SDCStudio has no job {job_ct_id} for this API key.")
+        resp.raise_for_status()
+        job = resp.json()
+        if not isinstance(job, dict) or not isinstance(job.get("status"), str):
+            raise ValueError("The answer is not a job; the build's state cannot be read.")
+        if job.get("kind", "assemble") != "assemble":
+            raise ValueError(f"Job {job_ct_id} is not a model build.")
+        inner = job.get("result")
+        inner = inner if isinstance(inner, dict) else {}
+        dm_ct_id = job.get("dm_ct_id") or inner.get("dm_ct_id")
+        outcome = self._outcome(job["status"], dm_ct_id, inner)
+
+        ended = outcome != "running"
+        result = {
+            "job_ct_id": job_ct_id,
+            "status": job["status"],
+            "cost_credits": job.get("cost_credits"),
+        }
+        if ended and outcome != "no_model":
+            result["dm_ct_id"] = dm_ct_id
+            for key in ("published", "generated", "concept_links"):
+                if key in inner:
+                    result[key] = inner[key]
+            if outcome in ("draft", "not_published") and inner.get("bench_url"):
+                result["bench_url"] = self._full_url(inner["bench_url"])
+        result = with_notice(result, self._base_url)
+        # Our word, so not quoted. The server's reasons are, and whole: a cut one hides the cause.
+        result["outcome"] = outcome
+        reasons = {"step": job.get("step"), "error": job.get("error")}
+        if ended:
+            reasons["finalize_error"] = inner.get("finalize_error")
+        said = {k: v[:_REASON_LIMIT] for k, v in reasons.items() if isinstance(v, str) and v}
+        if said:
+            result["user_text"] = {**result.get("user_text", {}), **said}
+
+        self._audit.log(
+            agent="assembly",
+            tool="assembly_status",
+            inputs={"job_ct_id": job_ct_id},
+            outputs={k: result.get(k) for k in ("outcome", "status", "dm_ct_id", "cost_credits")},
             start_time=start_time,
         )
         return result

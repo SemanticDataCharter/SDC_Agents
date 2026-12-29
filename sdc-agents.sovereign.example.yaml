@@ -37,4 +37,4 @@ model:
 runner:
   toolsets: [catalog, introspect, mapping, assembly, validation]
   max_steps: 30
-  confirm_spend: true    # asks before assemble_model (it publishes) or settle_instance
+  confirm_spend: true    # asks before assemble_model (it publishes unless asked for a draft) or settle_instance

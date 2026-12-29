@@ -17,6 +17,8 @@ def make_assembly_api_response(
         "about": "",
         "created": "2026-01-15T10:00:00Z",
         "updated": "2026-01-15T10:00:00Z",
+        "published": True,
+        "generated": True,
         "artifacts": {
             "xsd": f"/api/v1/catalog/dm/{ct_id}/xsd/",
             "ttl": f"/api/v1/catalog/dm/{ct_id}/ttl/",

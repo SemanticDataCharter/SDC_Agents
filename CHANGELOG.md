@@ -16,6 +16,33 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+Draft mode: build a model as a draft, check it in SDCStudio, and publish it there. A build that does not ask for a
+draft publishes as before.
+
+### Added
+- **`publish` on `estimate_assembly` and `assemble_model`**, `true` by default. `publish: false` makes a draft: nothing
+  is published, and a person checks, corrects and publishes it in SDCStudio. Send the same value to both; SDCStudio
+  refuses a build whose estimate was made for the other choice. A draft's estimate lists what publishing would cover
+  as `would_publish_later`. Use SDCStudio 4.37.21 or later: from that release a publishing build in the same project
+  leaves a draft's components alone.
+- **`assembly_status`** (Assembly toolset): how a build that runs in the background ended. `outcome` says whether the
+  model is published, a draft, or was not made; `concept_links` lists each new part with the concepts it was linked to.
+  It reads once and costs nothing.
+- **`sdcstudio.allow_publish`** (default `true`). With `false`, both Assembly tools refuse a call without
+  `publish: false` before anything is sent.
+
+### Changed
+- **The Assembly server's manifest and its published hash change**: two tools take `publish`, `assembly_status` is new,
+  and the instructions cover drafts, estimate warnings and background builds. A host that pins tools will ask again.
+- `assemble_model` returns `job_ct_id` for a background build, and `generated` and, for a draft, `bench_url` when every
+  component is reused.
+- The runner's question before `assemble_model` says whether the call publishes, permanently, or makes a draft.
+
+### Fixed
+- `assemble_model`'s `status` is what SDCStudio says the model is (`published`, `draft`, or `unknown` when it does not
+  say), not always `published`.
+- A title already used in the project is refused as that, not as a retired component.
+
 ### Documentation
 - The README opens with "Which one do I need?": SDC Agents when you start from data you already have, sdcmodeler when you start from something you are building.
 
