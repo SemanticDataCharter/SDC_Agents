@@ -247,3 +247,41 @@ async def test_drafts_only_refuses_a_publishing_call_before_any_request(tmp_path
     assert calls == []
     await getattr(toolset, tool)("T", "D", TREE, publish=False)
     assert len(calls) == 1
+
+
+async def test_a_refused_key_comes_with_the_servers_reason(tmp_path):
+    body = {"detail": "Invalid, revoked or expired API token."}
+    toolset, _ = _toolset(tmp_path, body, status=403)
+    with pytest.raises(PermissionError, match="revoked or expired"):
+        await toolset.estimate_assembly("T", "D", TREE)
+    with pytest.raises(PermissionError, match="revoked or expired"):
+        await toolset.assembly_status(JOB)
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.RemoteProtocolError, 502, 504])
+async def test_no_answer_to_a_build_warns_against_building_again(tmp_path, failure):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(failure, int):
+            return httpx.Response(failure)
+        raise failure("gone", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url=BASE)
+    toolset = AssemblyToolset(config=_config(tmp_path), http_client=client)
+    with pytest.raises(RuntimeError, match="may have been built and charged"):
+        await toolset.assemble_model("T", "D", TREE)
+
+
+async def test_a_build_that_was_never_sent_says_only_that(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url=BASE)
+    toolset = AssemblyToolset(config=_config(tmp_path), http_client=client)
+    with pytest.raises(httpx.ConnectError):
+        await toolset.assemble_model("T", "D", TREE)
+
+
+async def test_a_build_is_given_time_to_answer(tmp_path):
+    toolset = AssemblyToolset(config=_config(tmp_path))
+    assert toolset._http.timeout.read == 120
+    await toolset.close()

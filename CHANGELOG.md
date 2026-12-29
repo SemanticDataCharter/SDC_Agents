@@ -41,6 +41,9 @@ draft publishes as before.
 - `assemble_model`'s `status` is what SDCStudio says the model is (`published`, `draft`, or `unknown` when it does not
   say), not always `published`.
 - A title already used in the project is refused as that, not as a retired component.
+- `estimate_assembly` says why SDCStudio refused the API key (revoked or expired, for example), not only `403`.
+- The Assembly tools wait up to 120 seconds for SDCStudio, and the Catalog tools 60, instead of 5. When no answer comes
+  back, `assemble_model` says the model may have been built and charged, and not to build again before checking.
 
 ### Documentation
 - The README opens with "Which one do I need?": SDC Agents when you start from data you already have, sdcmodeler when you start from something you are building.

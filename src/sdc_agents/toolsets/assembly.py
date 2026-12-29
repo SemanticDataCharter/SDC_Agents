@@ -92,6 +92,14 @@ CONTEXTUAL_SLOT_TYPES: dict[str, str] = {
 _ESTIMATE_ID = re.compile(r"[0-9a-f]{12}")
 #: The longest build error returned: whole, since the server's own limit is 2,000 characters.
 _REASON_LIMIT = 2000
+#: Seconds to wait for an answer. A model whose components all exist is built, published and
+#: generated inside the request, so the HTTP library's 5 seconds would give up on a paid build.
+_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
+#: No answer after the request may have arrived: the build may exist and be charged.
+_NO_ANSWER = (
+    "SDCStudio did not answer ({why}). The model may have been built and charged. Do not call "
+    "assemble_model again: ask the person to look for the model in SDCStudio first."
+)
 
 
 class AssemblyToolset(Toolset):
@@ -147,6 +155,7 @@ class AssemblyToolset(Toolset):
             self._http = httpx.AsyncClient(
                 base_url=self._base_url,
                 headers=headers,
+                timeout=_TIMEOUT,
             )
 
     @staticmethod
@@ -843,6 +852,7 @@ class AssemblyToolset(Toolset):
         resp = await self._http.post(
             f"{self._base_url}/api/v1/dmgen/assemble/estimate/", json=payload
         )
+        check_403(resp, self._base_url, tool="estimate_assembly")
         resp.raise_for_status()
         data = resp.json()
         if not isinstance(data, dict) or not isinstance(data.get("total_credits"), int):
@@ -926,6 +936,8 @@ class AssemblyToolset(Toolset):
                 nothing was spent.
             PermissionError: If SDCStudio refuses the API key for this call (HTTP 403),
                 such as a run key or a key past its spending limit.
+            RuntimeError: If no answer came after the request was sent. The model may
+                have been built and charged, so do not call again before checking.
             httpx.HTTPStatusError: If the Assembly API returns an error.
         """
         start_time = time.monotonic()
@@ -952,7 +964,14 @@ class AssemblyToolset(Toolset):
 
         url = f"{self._base_url}/api/v1/dmgen/assemble/"
 
-        resp = await self._http.post(url, json=payload, headers=sent_approval or None)
+        try:
+            resp = await self._http.post(url, json=payload, headers=sent_approval or None)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            raise  # never sent
+        except httpx.TransportError as exc:
+            raise RuntimeError(_NO_ANSWER.format(why=type(exc).__name__)) from exc
+        if resp.status_code in (502, 504):  # a gateway answered, not SDCStudio
+            raise RuntimeError(_NO_ANSWER.format(why=f"HTTP {resp.status_code}"))
         self._check_402(resp)
         check_403(resp, self._base_url, tool="assemble_model")
         if resp.status_code == 409:
@@ -1075,6 +1094,7 @@ class AssemblyToolset(Toolset):
         Raises:
             ValueError: If the id is malformed, there is no such job, or the job is not
                 a model build.
+            PermissionError: If SDCStudio refuses the API key.
             httpx.HTTPStatusError: If the Jobs API returns another error.
         """
         start_time = time.monotonic()
@@ -1082,6 +1102,7 @@ class AssemblyToolset(Toolset):
         resp = await self._http.get(f"{self._base_url}/api/v1/jobs/{job_ct_id}/")
         if resp.status_code == 404:
             raise ValueError(f"SDCStudio has no job {job_ct_id} for this API key.")
+        check_403(resp, self._base_url, tool="assembly_status")
         resp.raise_for_status()
         job = resp.json()
         if not isinstance(job, dict) or not isinstance(job.get("status"), str):
