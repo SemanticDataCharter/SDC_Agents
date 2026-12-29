@@ -112,6 +112,7 @@ destinations:
 | `base_url` | str | Yes | `https://sdcstudio.example.com` | SDCStudio base URL: Catalog API, Assembly API, Verifiable Settlement Layer |
 | `api_key` | str | No | `null` | SDCStudio API key: a build key (`sdcstudio_build_...`) from Settings, API Keys; a run key is refused on the REST API. An older `sdcs_` key made for your own tools works too. Needed by the Assembly Agent, by `settle_instance` and `catalog_check_wallet`; optional for the catalog (scopes results to the Modeler's project). |
 | `billing` | bool | No | `true` | `false` for an SDCStudio that does not bill: `catalog_check_wallet` makes no call, and the servers say no credits are spent |
+| `allow_publish` | bool | No | `true` | `false` allows drafts only: `estimate_assembly` and `assemble_model` refuse a call without `publish: false`, before anything is sent. It limits SDC Agents, not the API key: the same key can still publish elsewhere |
 | `default_library_project` | str | No | `null` | Default project for contextual component discovery (Assembly Agent) |
 
 ### `cache`
@@ -197,7 +198,7 @@ The optional runner, `sdc-agents run`, for a site with no MCP client. No toolset
 | `model.temperature` | float | No | `null` | Sent when set |
 | `runner.toolsets` | list | No | `[catalog, introspect, mapping, assembly, validation]` | The servers the runner starts |
 | `runner.max_steps` | int | No | `30` | Model calls per request before the runner stops |
-| `runner.confirm_spend` | bool | No | `true` | Ask at the terminal before `assemble_model` (it publishes) or `settle_instance`, billed or not; with no terminal the call is refused |
+| `runner.confirm_spend` | bool | No | `true` | Ask at the terminal before `assemble_model` (the question says whether it publishes or makes a draft) or `settle_instance`, billed or not; with no terminal the call is refused |
 
 Keys of removed features still load and are ignored: `vertex_ai_search` (removed in 4.10.0) and `sdcstudio.toolbox_url` (4.9.0).
 

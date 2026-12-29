@@ -274,3 +274,28 @@ def test_the_sovereign_sample_loads(monkeypatch):
     config = load_config(sample)
     assert config.sdcstudio.billing is False
     assert config.model is not None and config.model.base_url.startswith("http://localhost")
+
+
+@pytest.mark.parametrize(
+    "tool,arguments,said",
+    [
+        ("assemble_model", {}, "This publishes the model and its new components, permanently."),
+        ("assemble_model", {"publish": True}, "This publishes the model"),
+        ("assemble_model", {"publish": False}, "This makes a draft. Nothing is published."),
+        ("settle_instance", {}, None),
+    ],
+)
+def test_the_question_says_whether_the_call_publishes(monkeypatch, capsys, tool, arguments, said):
+    import io
+
+    from sdc_agents.runner import ask_on_terminal
+
+    terminal = io.StringIO("y\n")
+    terminal.isatty = lambda: True
+    monkeypatch.setattr("sys.stdin", terminal)
+    assert ask_on_terminal(tool, arguments) is True
+    question = capsys.readouterr().err
+    if said:
+        assert said in question
+    else:
+        assert "This publishes" not in question and "This makes" not in question

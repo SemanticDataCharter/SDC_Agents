@@ -65,7 +65,9 @@ class CatalogToolset(Toolset):
         self._cache = CacheManager(config.cache.root)
         self._cache.ensure_dirs()
         self._audit = AuditLogger(config.audit.path, config.audit.log_level)
-        self._http = http_client or httpx.AsyncClient(base_url=self._base_url)
+        self._http = http_client or httpx.AsyncClient(
+            base_url=self._base_url, timeout=httpx.Timeout(60.0, connect=15.0)
+        )
 
     async def close(self) -> None:
         await self._http.aclose()

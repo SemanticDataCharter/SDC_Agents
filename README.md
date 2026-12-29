@@ -28,7 +28,7 @@ SDC Agents is an open-source suite of **nine purpose-scoped toolsets** for **des
 1. **Introspect structure.** Read the structure of SQL databases, BigQuery, MongoDB collections, CSV and JSON files (read-only; sample values go back to the caller but are stripped from the cache and audit log).
 2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge), and turn the terms the customer certified in [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) into a SKOS vocabulary with permanent IRIs (Vocabulary).
 3. **Suggest mappings.** Rank published SDC4 components for each column by type compatibility and name similarity.
-4. **Assemble models.** Find reusable catalog components, propose a Cluster hierarchy, and call SDCStudio's Assembly API, which creates any new components and **publishes** the data model.
+4. **Assemble models.** Find reusable catalog components, propose a Cluster hierarchy, and call SDCStudio's Assembly API, which creates any new components and **publishes** the data model, or makes a **draft** for someone to check and publish in SDCStudio.
 
 The instance tools (Generator and Validation agents) produce **sample records for testing a model**: they fill the model's XML skeleton from a few rows of a CSV or JSON file and validate the result against the published schema.
 
@@ -51,7 +51,7 @@ Each toolset is its own server process with a narrowly scoped set of tools, its 
 | **Validation Agent** | Validate sample records locally against their published schemas; settle an exchange on the Verifiable Settlement Layer for a signed receipt | HTTPS (public catalog for schemas; token auth for settlement) | None |
 | **Distribution Agent** | Load SDC4 ontologies and schema RDF into a development triplestore; check destination connectivity | Configured destinations only | None |
 | **Knowledge Agent** | Index customer context (CSV, JSON, TTL, Markdown, PDF, DOCX) into a local vector store | None | Read-only (files) |
-| **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, assemble and publish models through the Assembly API | HTTPS (Assembly API) | None |
+| **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, assemble models through the Assembly API, published or as drafts | HTTPS (Assembly API) | None |
 | **Vocabulary** | Read the terms certified in NVIDIA Auto Ontology, mint a permanent IRI for each included term, check them, and export a SKOS vocabulary | The configured Auto Ontology deployment only | None |
 
 ### Security Principles
@@ -85,7 +85,7 @@ Catalog Agent     → .sdc-cache/schemas/          (published models to match ag
                           ▼
 Mapping Agent     → .sdc-cache/mappings/         (column → component suggestions)
                           ▼
-Assembly Agent    → SDCStudio Assembly API       (creates components, publishes the model)
+Assembly Agent    → SDCStudio Assembly API       (creates components, publishes the model or makes a draft)
 ```
 
 **Testing a published model with sample records (optional):**
@@ -105,7 +105,7 @@ The generator reads **CSV or JSON files only** (not SQL, MongoDB or BigQuery), a
 SDC Agents consumes three sets of endpoints from [SDCStudio](https://github.com/Axius-SDC/SDCStudio):
 
 - **Catalog API** (public, optional token auth) — schema discovery, component trees, skeleton templates, schema-level RDF and XSD, reference ontologies, wallet balance (token)
-- **Assembly API** (token auth) — `POST /api/v1/dmgen/assemble/`: create any new components, build and **publish** the data model, and return it (decision D4 in [COMPONENT_ASSEMBLY_DESIGN.md](docs/dev/COMPONENT_ASSEMBLY_DESIGN.md))
+- **Assembly API** (token auth) — `POST /api/v1/dmgen/assemble/`: create any new components, build the data model and **publish** it, or leave it a draft with `publish: false`; `GET /api/v1/jobs/<ct_id>/`: how a background build ended
 - **Verifiable Settlement Layer** (token auth) — `POST /api/v1/vsl/settle`: validate, govern and sign one exchange; returns a Settlement Receipt (1,000 credits). Validation itself is local, with [sdcvalidator](https://pypi.org/project/sdcvalidator/) against the schema from the catalog, and free.
 
 > **Authenticated Catalog Lookups**: When an API key is provided, catalog search results are filtered according to the Modeler's project preferences configured in SDCStudio. If the Modeler's `prj_filter` setting is enabled (the default), results are scoped to their default project. Without an API key, the catalog returns all published public schemas. This means the same `catalog_list_schemas` tool returns personalized results for authenticated users and broad results for anonymous browsing, with no change to the tool interface.
@@ -242,8 +242,8 @@ sdc-agents run "Build a model for the orders table in warehouse"   # one request
 sdc-agents run                                                     # requests from the terminal
 ```
 
-The runner asks at the terminal before `assemble_model` (it publishes, and a published component
-never changes) and `settle_instance`, billed or not, and refuses them when there is no terminal.
+The runner asks at the terminal before `assemble_model`, saying whether the call publishes (a
+published component never changes) or makes a draft, and before `settle_instance`, billed or not, and refuses them when there is no terminal.
 Tool results go to the model endpoint you configure, sample values from introspection among
 them: point it at a model you trust with that data. Against an SDCStudio that does not bill,
 set `sdcstudio.billing: false`: the wallet check makes no call and the servers say no credits
@@ -455,13 +455,13 @@ code at every log level; the reason, which can quote the source value, only at
 
 **KnowledgeToolset** (3 tools): `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` — local Chroma vector store
 
-**AssemblyToolset** (5 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model (synchronously when every component is reused, as a background task when some must be created)
+**AssemblyToolset** (6 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model, or makes a draft with `publish: false` (synchronously when every component is reused, as a background task when some must be created); `assembly_status` reports how a background build ended
 
 **VocabularyToolset** (5 tools): `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` — reads NVIDIA Auto Ontology's REST API only; an IRI registry in `.sdc-cache/vocabulary/`; SKOS Turtle export after seven checks
 
 **Runner** (`sdc-agents run`): an MCP client of the toolset servers driven by one OpenAI-compatible chat endpoint
 
-**9 toolsets with 37 disjoint tools** — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
+**9 toolsets with 38 disjoint tools** — security isolation tests (SQL write rejection, datasource name enforcement, path confinement, credential redaction, no cross-scope tool leakage)
 
 **Consumer-first**: all tests use `httpx.MockTransport` — zero live SDCStudio, Fuseki, or Neo4j dependency
 
@@ -472,7 +472,6 @@ code at every log level; the reason, which can quote the source value, only at
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
 - **[sdcmodeler](https://github.com/Axius-SDC/sdcmodeler)** — the modeler's client for SDCStudio: start here when you are building an app or a feature rather than bringing existing data
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
-- **[Form2SDCTemplate](https://github.com/SemanticDataCharter/Form2SDCTemplate)** — PDF/DOCX to SDC template conversion
 - **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; the Vocabulary toolset reads its certified terms
 
 ---

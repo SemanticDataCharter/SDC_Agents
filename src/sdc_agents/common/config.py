@@ -50,6 +50,9 @@ class SDCStudioConfig(BaseModel):
     # False for an SDCStudio that does not bill (a sovereign install, say): the wallet
     # check makes no call and says billing is not used, and the servers say no credits are spent.
     billing: bool = True
+    # False allows drafts only: the Assembly tools refuse a call without publish: false. It
+    # limits SDC Agents, not the API key, which can still publish elsewhere.
+    allow_publish: bool = True
 
 
 class CacheConfig(BaseModel):
@@ -198,8 +201,8 @@ class RunnerConfig(BaseModel):
     )
     #: Model calls allowed for one request before the runner stops and says so.
     max_steps: int = Field(default=30, ge=1, le=500)
-    #: Ask the person at the terminal before assemble_model (it publishes) or settle_instance,
-    #: whether or not the SDCStudio bills.
+    #: Ask the person at the terminal before assemble_model (it publishes unless asked for a
+    #: draft) or settle_instance, whether or not the SDCStudio bills.
     confirm_spend: bool = True
 
 

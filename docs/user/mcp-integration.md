@@ -212,7 +212,7 @@ Which agents to configure for common workflows:
 | Browse published schemas | `catalog` |
 | Explore a datasource | `introspect` |
 | Map columns to schema components | `catalog` + `introspect` + `mapping` |
-| Build and publish a model from a datasource | `introspect` + `catalog` + `assembly` (+ `knowledge`, `mapping`) |
+| Build a model from a datasource, published or as a draft | `introspect` + `catalog` + `assembly` (+ `knowledge`, `mapping`) |
 | Sample records for testing a model (CSV/JSON) | `catalog` + `mapping` + `generator` + `validation` |
 | Validate existing XML files | `validation` |
 | Bootstrap a development triplestore | `catalog` + `distribution` |
@@ -232,7 +232,7 @@ When you connect an MCP server, the client sees only that agent's tools:
 | `sdc-validation` | `validate_instance`, `settle_instance`, `validate_batch` |
 | `sdc-distribution` | `bootstrap_triplestore`, `list_destinations` |
 | `sdc-knowledge` | `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` |
-| `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model` |
+| `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` |
 | `sdc-vocabulary` | `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` |
 
 For full tool documentation, see the [Agent & Tool Reference](tool-reference.md).
@@ -295,7 +295,7 @@ With this configuration, a typical session might look like:
 2. Use SDC Agents' `catalog_list_schemas` to find a matching SDC4 schema
 3. Use `introspect_sql_schema` (pointing at Snowflake via SQLAlchemy) to extract column metadata
 4. Use `discover_components` and `propose_cluster_hierarchy` to find reusable components and arrange them
-5. Use `assemble_model` to have SDCStudio create any new components and publish the model
+5. Use `assemble_model` to have SDCStudio create any new components and publish the model, or, with `publish: false`, make a draft to check first; `assembly_status` reports on a build that runs in the background
 6. Optionally, export a few sample rows to CSV and use `generate_batch` and `validate_batch` to test the model (the generator does not read SQL)
 
 Loading the platform's live data into Governed Data Records is a job for the app stack or Supabase kit SDCStudio generates from the published model, not for SDC Agents.
@@ -396,7 +396,7 @@ MCP clients (Claude Desktop, Cursor, Claude Code) manage each server as an indep
 | Databricks MCP | Unity Catalog functions, Genie, DBSQL, Vector Search | Query and explore Databricks data |
 | SDC Agents (8 servers) | `catalog_*`, `introspect_*`, `mapping_*`, `discover_components`, `assemble_model`, `generate_*`, `validate_*`, ... | Model design, sample records for testing |
 
-The platform MCP servers handle data access and exploration. SDC Agents handles model design: schema discovery, column mapping, component discovery and assembly of a published model, plus sample records for testing it.
+The platform MCP servers handle data access and exploration. SDC Agents handles model design: schema discovery, column mapping, component discovery and assembly of a model, plus sample records for testing it.
 
 ### Two Paths for Data Access
 
@@ -406,4 +406,4 @@ When using SDC Agents alongside a platform MCP server, you have two ways to read
 
 2. **Platform MCP for exploration, SDC Agents for modeling** — Use the platform's MCP tools to explore and understand your data interactively, then use SDC Agents' tools to build the SDC4 model. This is useful when you need the platform's specialized capabilities (Genie NL-to-SQL, Cortex Search, Vector Search) before committing to a mapping.
 
-Both paths lead to the same place: a model published in SDCStudio, built from cached structure in `.sdc-cache/`.
+Both paths lead to the same place: a model in SDCStudio, published or a draft to check, built from cached structure in `.sdc-cache/`.

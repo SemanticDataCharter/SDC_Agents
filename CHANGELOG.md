@@ -14,7 +14,37 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.11.0] - 2026-12-29
+
+Draft mode: build a model as a draft, check it in SDCStudio, and publish it there. A build that does not ask for a
+draft publishes as before.
+
+### Added
+- **`publish` on `estimate_assembly` and `assemble_model`**, `true` by default. `publish: false` makes a draft: nothing
+  is published, and a person checks, corrects and publishes it in SDCStudio. Send the same value to both; SDCStudio
+  refuses a build whose estimate was made for the other choice. A draft's estimate lists what publishing would cover
+  as `would_publish_later`. Drafts need SDCStudio 4.37.21, and 4.37.25 to change
+  the model's own concept links on its page.
+- **`assembly_status`** (Assembly toolset): how a build that runs in the background ended. `outcome` says whether the
+  model is published, a draft, or was not made; `concept_links` lists each new part with the concepts it was linked to.
+  It reads once and costs nothing.
+- **`sdcstudio.allow_publish`** (default `true`). With `false`, both Assembly tools refuse a call without
+  `publish: false` before anything is sent.
+
+### Changed
+- **The Assembly server's manifest and its published hash change**: two tools take `publish`, `assembly_status` is new,
+  and the instructions cover drafts, estimate warnings and background builds. A host that pins tools will ask again.
+- `assemble_model` returns `job_ct_id` for a background build, and `generated` and, for a draft, `bench_url` when every
+  component is reused.
+- The runner's question before `assemble_model` says whether the call publishes, permanently, or makes a draft.
+
+### Fixed
+- `assemble_model`'s `status` is what SDCStudio says the model is (`published`, `draft`, or `unknown` when it does not
+  say), not always `published`.
+- A title already used in the project is refused as that, not as a retired component.
+- `estimate_assembly` says why SDCStudio refused the API key (revoked or expired, for example), not only `403`.
+- The Assembly tools wait up to 120 seconds for SDCStudio, and the Catalog tools 60, instead of 5. When no answer comes
+  back, `assemble_model` says the model may have been built and charged, and not to build again before checking.
 
 ### Documentation
 - The README opens with "Which one do I need?": SDC Agents when you start from data you already have, sdcmodeler when you start from something you are building.

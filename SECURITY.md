@@ -10,10 +10,10 @@ SDC Agents is a suite of design-time Python agents that read customer datasource
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 4.6.x   | :white_check_mark: |
-| < 4.6   | :x:                |
+| 4.11.x  | :white_check_mark: |
+| < 4.11  | :x:                |
 
-Only the current minor line (4.6.x) of the major version aligned with SDC Generation 4 receives security updates.
+Only the current minor line (4.11.x) of the major version aligned with SDC Generation 4 receives security updates.
 
 ### Security-Critical Version Floors
 
