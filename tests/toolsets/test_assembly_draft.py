@@ -247,3 +247,12 @@ async def test_drafts_only_refuses_a_publishing_call_before_any_request(tmp_path
     assert calls == []
     await getattr(toolset, tool)("T", "D", TREE, publish=False)
     assert len(calls) == 1
+
+
+async def test_a_refused_key_comes_with_the_servers_reason(tmp_path):
+    body = {"detail": "Invalid, revoked or expired API token."}
+    toolset, _ = _toolset(tmp_path, body, status=403)
+    with pytest.raises(PermissionError, match="revoked or expired"):
+        await toolset.estimate_assembly("T", "D", TREE)
+    with pytest.raises(PermissionError, match="revoked or expired"):
+        await toolset.assembly_status(JOB)

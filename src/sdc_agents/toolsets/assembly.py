@@ -843,6 +843,7 @@ class AssemblyToolset(Toolset):
         resp = await self._http.post(
             f"{self._base_url}/api/v1/dmgen/assemble/estimate/", json=payload
         )
+        check_403(resp, self._base_url, tool="estimate_assembly")
         resp.raise_for_status()
         data = resp.json()
         if not isinstance(data, dict) or not isinstance(data.get("total_credits"), int):
@@ -1075,6 +1076,7 @@ class AssemblyToolset(Toolset):
         Raises:
             ValueError: If the id is malformed, there is no such job, or the job is not
                 a model build.
+            PermissionError: If SDCStudio refuses the API key.
             httpx.HTTPStatusError: If the Jobs API returns another error.
         """
         start_time = time.monotonic()
@@ -1082,6 +1084,7 @@ class AssemblyToolset(Toolset):
         resp = await self._http.get(f"{self._base_url}/api/v1/jobs/{job_ct_id}/")
         if resp.status_code == 404:
             raise ValueError(f"SDCStudio has no job {job_ct_id} for this API key.")
+        check_403(resp, self._base_url, tool="assembly_status")
         resp.raise_for_status()
         job = resp.json()
         if not isinstance(job, dict) or not isinstance(job.get("status"), str):
