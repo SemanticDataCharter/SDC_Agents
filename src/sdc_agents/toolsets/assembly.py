@@ -1069,8 +1069,8 @@ class AssemblyToolset(Toolset):
             ended, also ``dm_ct_id``, ``published``, ``generated``, ``finalize_error``
             (why publishing or generating did not finish), ``concept_links`` (each new
             part with the concepts it was linked to; ``links`` is empty where none was
-            confirmed) and, for a draft, ``bench_url``. Server text is under
-            ``user_text``.
+            confirmed) and, for a draft, ``bench_url``. ``step``, ``error``,
+            ``finalize_error`` and other server text are under ``user_text``.
 
         Raises:
             ValueError: If the id is malformed, there is no such job, or the job is not

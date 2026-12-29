@@ -82,7 +82,7 @@ SDCStudio **publishes** the model, permanently; to check it first, see [Workflow
 
 A component's concept links, limits and unit are fixed when it is published: after that, a correction is a new component. Build a draft when someone should check them first, for example when the project has your own ontology attached and you want to see which of its concepts each part was linked to.
 
-**Prerequisites:** as in Workflow 1. For a draft-only installation, set `sdcstudio.allow_publish: false`; both Assembly tools then refuse to publish.
+**Prerequisites:** as in Workflow 1, with SDCStudio 4.37.21 or later. For a draft-only installation, set `sdcstudio.allow_publish: false`; both Assembly tools then refuse to publish.
 
 ### Step 1: Estimate and build, with `publish=False` in both
 

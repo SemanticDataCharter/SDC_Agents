@@ -23,8 +23,7 @@ draft publishes as before.
 - **`publish` on `estimate_assembly` and `assemble_model`**, `true` by default. `publish: false` makes a draft: nothing
   is published, and a person checks, corrects and publishes it in SDCStudio. Send the same value to both; SDCStudio
   refuses a build whose estimate was made for the other choice. A draft's estimate lists what publishing would cover
-  as `would_publish_later`. Use SDCStudio 4.37.21 or later: from that release a publishing build in the same project
-  leaves a draft's components alone.
+  as `would_publish_later`. Drafts need SDCStudio 4.37.21 or later.
 - **`assembly_status`** (Assembly toolset): how a build that runs in the background ended. `outcome` says whether the
   model is published, a draft, or was not made; `concept_links` lists each new part with the concepts it was linked to.
   It reads once and costs nothing.
