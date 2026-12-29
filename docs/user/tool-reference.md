@@ -688,7 +688,7 @@ Call `estimate_assembly` first, show the person `total_credits`, and pass both v
 
 By default the Assembly API **publishes** the model and its new components, and a published component never changes. With `publish: false` it makes a **draft**, which a person checks, corrects and publishes in SDCStudio (see [Workflow 1b](workflows.md#workflow-1b-build-a-draft-to-check-first)). SDC Agents has no tool that publishes a draft. Where `sdcstudio.allow_publish` is `false`, this tool and `estimate_assembly` refuse a call without `publish: false`, before anything is sent.
 
-Calling again makes and charges for another model; it never updates the first. A title already used in the project is refused (`title_taken`) when every component is reused.
+Calling again makes and charges for another model; it never updates the first. If SDCStudio does not answer within 120 seconds, the tool says so: the model may exist and be charged, so look for it in SDCStudio before calling again. A title already used in the project is refused (`title_taken`) when every component is reused.
 
 When every component is reused by `ct_id`, the call returns the model (`mode: "sync"`). `status` is what the model is now by the server's account: `published`, `draft`, or `unknown` if the server does not say. A draft has `bench_url`, the page that opens it in SDCStudio. When some components must be created (mint refs), SDCStudio answers HTTP 202 and finishes in the background: the result is `{mode: "async", status: "processing", job_ct_id, task_id, data_source_ct_id, estimated_cost, new_components}`. Call `assembly_status` with the `job_ct_id` to learn how it ended.
 
