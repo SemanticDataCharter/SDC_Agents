@@ -14,7 +14,7 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.11.0] - 2026-12-29
 
 Draft mode: build a model as a draft, check it in SDCStudio, and publish it there. A build that does not ask for a
 draft publishes as before.
@@ -23,7 +23,8 @@ draft publishes as before.
 - **`publish` on `estimate_assembly` and `assemble_model`**, `true` by default. `publish: false` makes a draft: nothing
   is published, and a person checks, corrects and publishes it in SDCStudio. Send the same value to both; SDCStudio
   refuses a build whose estimate was made for the other choice. A draft's estimate lists what publishing would cover
-  as `would_publish_later`. Drafts need SDCStudio 4.37.21 or later.
+  as `would_publish_later`. Drafts need SDCStudio 4.37.21, and 4.37.25 to change
+  the model's own concept links on its page.
 - **`assembly_status`** (Assembly toolset): how a build that runs in the background ended. `outcome` says whether the
   model is published, a draft, or was not made; `concept_links` lists each new part with the concepts it was linked to.
   It reads once and costs nothing.

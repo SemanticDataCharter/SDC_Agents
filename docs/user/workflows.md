@@ -82,7 +82,7 @@ SDCStudio **publishes** the model, permanently; to check it first, see [Workflow
 
 A component's concept links, limits and unit are fixed when it is published: after that, a correction is a new component. Build a draft when someone should check them first, for example when the project has your own ontology attached and you want to see which of its concepts each part was linked to.
 
-**Prerequisites:** as in Workflow 1, with SDCStudio 4.37.21 or later. For a draft-only installation, set `sdcstudio.allow_publish: false`; both Assembly tools then refuse to publish.
+**Prerequisites:** as in Workflow 1, with SDCStudio 4.37.21 or later (4.37.25 to change the model's own links on its page). For a draft-only installation, set `sdcstudio.allow_publish: false`; both Assembly tools then refuse to publish.
 
 ### Step 1: Estimate and build, with `publish=False` in both
 
@@ -122,7 +122,7 @@ for part in model.get("concept_links", []):
 A person does this; SDC Agents has no tool that publishes.
 
 1. Open `bench_url`. The Bench shows the structure, and takes names, requirements, units and ranges.
-2. Correct concept links and limits in each component's own form. **Suggest links** is there, and editing a draft is free.
+2. Correct concept links and limits in each component's own form. The model has concept links of its own: check them on the model's page, under **Edit**. **Suggest links** is in each form, and editing a draft is free.
 3. Publish from the bottom up: each new component (a new unit is published with its component, free), then each cluster, then the model. Then choose **Generate** for the package. The project's owner and admins can publish.
 
 A large draft takes many separate publishes, one for each new part, so build a draft when you mean to check it.
