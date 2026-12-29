@@ -130,11 +130,11 @@ def error_client():
     return httpx.AsyncClient(transport=transport, base_url="https://test.local")
 
 
-async def test_get_tools_returns_five(assembly_config, assembly_client):
-    """Assembly toolset exposes exactly 5 tools."""
+async def test_get_tools_returns_six(assembly_config, assembly_client):
+    """Assembly toolset exposes exactly 6 tools."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
     tools = list(toolset.tool_methods())
-    assert len(tools) == 5
+    assert len(tools) == 6
     names = set(tools)
     assert names == {
         "discover_components",
@@ -142,6 +142,7 @@ async def test_get_tools_returns_five(assembly_config, assembly_client):
         "select_contextual_components",
         "estimate_assembly",
         "assemble_model",
+        "assembly_status",
     }
 
 

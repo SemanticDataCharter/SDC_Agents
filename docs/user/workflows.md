@@ -10,7 +10,7 @@ The snippets call toolset methods directly to show the data flow; in practice an
 
 Introspect a customer datasource, find reusable published components, and assemble and publish a data model in SDCStudio.
 
-**Prerequisites:** a datasource configured in `sdc-agents.yaml`; `sdcstudio.api_key` set (the Assembly API needs token auth); and a **Default Project** set for that user in SDCStudio (**Settings > Preferences**), where the Assembly API creates new components and the data model. `select_contextual_components` also needs `sdcstudio.default_library_project`.
+**Prerequisites:** a datasource configured in `sdc-agents.yaml`; `sdcstudio.api_key` set (the Assembly API needs token auth); and a project for the Assembly API to create new components and the data model in: the project that user is currently working in, in SDCStudio, or, when none is selected, their **Default Project** (**Settings > Preferences**). `select_contextual_components` also needs `sdcstudio.default_library_project`.
 
 ### Step 1: Introspect the datasource
 
@@ -72,9 +72,64 @@ model = await assembly.assemble_model(
 )
 ```
 
-If the tree changed since the estimate, or the build would cost more than `total_credits`, SDCStudio refuses it before anything is funded and `assemble_model` raises `ValueError` saying to estimate again.
+Show the person each of the estimate's `warnings` too. If the title, the tree or the publish choice changed since the estimate, or the build would cost more than `total_credits`, SDCStudio refuses it before anything is funded and `assemble_model` raises `ValueError` saying to estimate again.
 
-SDCStudio **publishes** the model. With only reused components the call returns it at once: `{"notice": ..., "mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}, "user_text": {"title": ...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "task_id": ..., "estimated_cost": ...}`. An insufficient wallet raises `InsufficientFundsError`.
+SDCStudio **publishes** the model, permanently; to check it first, see [Workflow 1b](#workflow-1b-build-a-draft-to-check-first). With only reused components the call returns it at once: `{"notice": ..., "mode": "sync", "status": "published", "dm_ct_id": ..., "artifact_urls": {...}, "user_text": {"title": ...}}`. When components must be created, SDCStudio answers HTTP 202 and finishes in the background: `{"mode": "async", "status": "processing", "job_ct_id": ..., "estimated_cost": ...}`; `assembly_status(job_ct_id)` says how it ended (see the [tool reference](tool-reference.md#assembly_status)). An insufficient wallet raises `InsufficientFundsError`.
+
+---
+
+## Workflow 1b: Build a Draft to Check First
+
+A component's concept links, limits and unit are fixed when it is published: after that, a correction is a new component. Build a draft when someone should check them first, for example when the project has your own ontology attached and you want to see which of its concepts each part was linked to.
+
+**Prerequisites:** as in Workflow 1, with SDCStudio 4.37.21 or later. For a draft-only installation, set `sdcstudio.allow_publish: false`; both Assembly tools then refuse to publish.
+
+### Step 1: Estimate and build, with `publish=False` in both
+
+```python
+import asyncio
+
+estimate = await assembly.estimate_assembly(**request, publish=False)
+# Show the person estimate["total_credits"] and each of the warnings.
+build = await assembly.assemble_model(
+    **request,
+    estimate_id=estimate["estimate_id"],
+    expected_total_credits=estimate["total_credits"],
+    publish=False,
+)
+```
+
+SDCStudio refuses the build if the estimate was made for the other choice.
+
+### Step 2: See how it ended
+
+```python
+model = build  # every component was reused: the draft is here already
+if build["mode"] == "async":
+    model = await assembly.assembly_status(build["job_ct_id"])
+    while model["outcome"] == "running":
+        await asyncio.sleep(5)
+        model = await assembly.assembly_status(build["job_ct_id"])
+print(model["bench_url"])
+for part in model.get("concept_links", []):
+    print(part["user_text"]["label"], [link["user_text"]["iri"] for link in part["links"]])
+```
+
+`outcome` is `draft` when it worked; the [tool reference](tool-reference.md#assembly_status) lists the others. A part with no links is one where no link was confirmed.
+
+### Step 3: Check, correct and publish in SDCStudio
+
+A person does this; SDC Agents has no tool that publishes.
+
+1. Open `bench_url`. The Bench shows the structure, and takes names, requirements, units and ranges.
+2. Correct concept links and limits in each component's own form. **Suggest links** is there, and editing a draft is free.
+3. Publish from the bottom up: each new component (a new unit is published with its component, free), then each cluster, then the model. Then choose **Generate** for the package. The project's owner and admins can publish.
+
+A large draft takes many separate publishes, one for each new part, so build a draft when you mean to check it.
+
+**Cost.** The draft's estimate leaves out publishing, which is charged as each part is published. In the end a draft costs 100 credits more than a one-step build, because the model's root cluster is then published on its own.
+
+**Correct the draft; do not build it again.** Another build makes and charges for another model. A second draft may also reuse the first one's new components, so a correction in one shows in the other. A publishing build leaves draft components alone and makes its own.
 
 ---
 
@@ -171,7 +226,7 @@ Output dir  : ./output
 Audit path  : .sdc-cache/audit.jsonl
 
 Toolsets (9), each served with 'sdc-agents serve <toolset>':
-  assembly         5 tools
+  assembly         6 tools
   catalog          7 tools
   distribution     2 tools
   generator        3 tools

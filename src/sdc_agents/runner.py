@@ -156,13 +156,23 @@ def openai_tool(tool: dict) -> dict:
     }
 
 
+def effect(tool: str, arguments: dict) -> str:
+    """What allowing the call makes, in one line, where the arguments alone may not say it."""
+    if tool != "assemble_model":
+        return ""
+    if arguments.get("publish") is False:
+        return "This makes a draft. Nothing is published."
+    return "This publishes the model and its new components, permanently."
+
+
 def ask_on_terminal(tool: str, arguments: dict) -> bool:
     """Ask the person whether a spending call may go ahead. No terminal means no."""
     if not sys.stdin.isatty():
         return False
+    what = effect(tool, arguments)
     sys.stderr.write(
         f"\nThe model asks to call {tool}, which spends credits or publishes, with:\n"
-        f"{json.dumps(arguments, indent=2)}\nAllow it? [y/N] "
+        f"{json.dumps(arguments, indent=2)}\n{what + chr(10) if what else ''}Allow it? [y/N] "
     )
     sys.stderr.flush()
     return sys.stdin.readline().strip().lower() in ("y", "yes")

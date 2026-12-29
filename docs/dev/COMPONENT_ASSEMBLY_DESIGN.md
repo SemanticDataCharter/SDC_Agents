@@ -20,6 +20,8 @@ Everything below the Cluster level already exists in the catalog.
 
 ### D4: Fully autonomous — no human-in-the-loop
 
+> **Since 4.11.0:** publishing is the default, and a draft can be asked for with `publish: false`. A person checks and publishes it in SDCStudio.
+
 The assembly pipeline produces a **published, generated data model** — not an unpublished draft for review. The output is immediately available in the SDCStudio catalog, ready for consumption by Phases 1–4 agents.
 
 The workflow: analyze data source → discover matching components → assemble Clusters as needed → create DM → publish → generate all artifacts (XSD, XML, JSON, RDF, SHACL, GQL, HTML).
