@@ -691,7 +691,6 @@ warnings. Upgrading from 4.5.2 needs no changes.
 
 - [Repository](https://github.com/SemanticDataCharter/SDC_Agents)
 - [Issue Tracker](https://github.com/SemanticDataCharter/SDC_Agents/issues)
-- [Discussions](https://github.com/SemanticDataCharter/SDC_Agents/discussions)
 - [SDC Ecosystem](https://github.com/SemanticDataCharter)
 
 ---

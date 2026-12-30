@@ -257,7 +257,7 @@ By contributing to SDC Agents, you agree that your contributions will be license
 
 ## Questions?
 
-- Open a [GitHub Discussion](https://github.com/SemanticDataCharter/SDC_Agents/discussions)
+- [Open an issue](https://github.com/SemanticDataCharter/SDC_Agents/issues/new/choose)
 - Review the [SDC Agents PRD](docs/dev/SDC_AGENTS_PRD.md) for architecture details
 
 Thank you for contributing to SDC Agents!
