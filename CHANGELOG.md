@@ -14,6 +14,18 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+Fixes to the Vocabulary toolset from a trial against Auto Ontology 1.5.0. No tool or manifest changed.
+
+### Fixed
+- **After a reset in Auto Ontology, tables with the same name are told apart.** With a `customer` table in two schemas,
+  `vocabulary_refresh` offered both new terms for each old one. It now compares the tables themselves, then their
+  schemas. An existing registry learns this at its next refresh, so refresh before the source is reset.
+- `vocabulary rebind` shows the schema and table of the old and the new term before it asks.
+- `vocabulary_check` no longer says `ready` while a term is missing from Auto Ontology. The export was already refused.
+- A missing environment variable gives a full message. Before, some commands printed only its name.
+
 ## [4.11.0] - 2026-12-29
 
 Draft mode: build a model as a draft, check it in SDCStudio, and publish it there. A build that does not ask for a

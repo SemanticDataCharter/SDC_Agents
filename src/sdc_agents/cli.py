@@ -258,6 +258,14 @@ def _person_confirms(ctx: click.Context, shown: dict, question: str, action) -> 
     click.echo(json.dumps(result, indent=2))
 
 
+def _tables(source: dict) -> str:
+    """The tables a term came from, for the person at the terminal."""
+    schemas, tables = source.get("schemas") or [], source.get("tables") or []
+    if len(schemas) == 1:
+        tables = [f"{schemas[0]}.{table}" for table in tables]
+    return ", ".join(tables) or "(not known)"
+
+
 def _term(config, ao_id: str) -> dict:
     from sdc_agents.toolsets.vocabulary import VocabularyState
 
@@ -320,7 +328,9 @@ def vocabulary_rebind(ctx: click.Context, iri: str, term_id: str) -> None:
         {
             "IRI": iri,
             "Was": entry.get("exported_label") or "(never exported)",
-            "Now": f"{term['name']}: {term['description']}",
+            "From": _tables(entry),
+            "Now": f"{term['name']}: {term['description'] or '(no definition)'}",
+            "Now from": _tables(term),
         },
         "Is the new term the same meaning, so the IRI moves to it?",
         lambda: rebind(config, iri, term_id),
@@ -550,7 +560,7 @@ def validate_config(ctx: click.Context) -> None:
         click.echo(f"Error: config file not found: {config_path}", err=True)
         sys.exit(1)
     except KeyError as exc:
-        click.echo(f"Error: missing environment variable: {exc}", err=True)
+        click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
     except ValidationError as exc:
         click.echo(f"Error: config validation failed:\n{exc}", err=True)
