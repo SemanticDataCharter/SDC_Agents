@@ -14,7 +14,7 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.11.1] - 2026-12-30
 
 Fixes to the Vocabulary toolset from a trial against Auto Ontology 1.5.0. No tool or manifest changed.
 
