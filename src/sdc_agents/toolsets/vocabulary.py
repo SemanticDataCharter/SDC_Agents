@@ -122,6 +122,33 @@ def _is_pii(tags: Any) -> bool:
     )
 
 
+def _source(term: dict) -> dict:
+    """The tables of a term, as a registry entry keeps them: where its IRI came from."""
+    return {k: term.get(k) or [] for k in ("tables", "table_ids", "schemas")}
+
+
+def _replacements(entry: dict, terms: list[dict]) -> list[str]:
+    """The terms that may have replaced the one an IRI was bound to, after a reset.
+
+    A reset keeps the ids of the tables, so the same tables decide when they are known. A name
+    alone can belong to another table: two schemas may each have a "customer". Without the ids
+    (an older registry, or a source removed and added again), the label, or the same table names
+    in the same schemas.
+    """
+    ids = entry.get("table_ids") or []
+    same_tables = [t["ao_id"] for t in terms if ids and t["table_ids"] == ids]
+    if same_tables:
+        return same_tables
+    label = (entry.get("exported_label") or "").casefold()
+    tables, schemas = entry.get("tables") or [], entry.get("schemas") or []
+    return [
+        t["ao_id"]
+        for t in terms
+        if (label and t["name"].casefold() == label)
+        or (tables and t["tables"] == tables and (not schemas or t["schemas"] == schemas))
+    ]
+
+
 def _iso_datetime(value: Any) -> Optional[str]:
     if not isinstance(value, str):
         return None
@@ -436,6 +463,10 @@ class VocabularyToolset(Toolset):
                 "tables": sorted(
                     str(t.get("name")) for t in detail.get("tables") or [] if t.get("name")
                 ),
+                "table_ids": sorted(
+                    str(t["id"]) for t in detail.get("tables") or [] if t.get("id")
+                ),
+                "schemas": sorted(str(s) for s in summary.get("schema_names") or []),
                 "modified": _iso_datetime(detail.get("modified")),
                 "definition_hash": definition_hash(name, description),
                 "quotes_sample_value": quotes_a_sample_value(description, samples),
@@ -448,18 +479,25 @@ class VocabularyToolset(Toolset):
         bound = VocabularyState.by_term(registry)
         unbound = [t for i, t in snapshot_terms.items() if i not in bound]
         included = {iri: e for iri, e in registry["entries"].items() if e["included"]}
-        missing = []
-        for iri, entry in included.items():
-            if entry["ao_id"] in snapshot_terms:
-                continue
-            label = (entry.get("exported_label") or "").casefold()
-            tables = entry.get("tables") or []
-            candidates = [
-                t["ao_id"]
-                for t in unbound
-                if (label and t["name"].casefold() == label) or (tables and t["tables"] == tables)
-            ]
-            missing.append({"iri": iri, "ao_id": entry["ao_id"], "candidates": candidates})
+        # Keep where each term came from while it is here: after a reset it is too late.
+        sources = {
+            iri: _source(snapshot_terms[e["ao_id"]])
+            for iri, e in registry["entries"].items()
+            if e["ao_id"] in snapshot_terms
+        }
+        if any(
+            registry["entries"][iri].get(k) != v
+            for iri, s in sources.items()
+            for k, v in s.items()
+        ):
+            for iri, source in sources.items():
+                registry["entries"][iri].update(source)
+            self._state.save_registry(registry)
+        missing = [
+            {"iri": iri, "ao_id": entry["ao_id"], "candidates": _replacements(entry, unbound)}
+            for iri, entry in included.items()
+            if entry["ao_id"] not in snapshot_terms
+        ]
         changed = [
             e["ao_id"]
             for e in included.values()
@@ -625,7 +663,7 @@ class VocabularyToolset(Toolset):
                 minted = True
             entry = registry["entries"][iri]
             entry["included"] = bool(include)
-            entry["tables"] = snapshot["terms"][term_id]["tables"]
+            entry.update(_source(snapshot["terms"][term_id]))
             out.append(
                 {"ao_id": term_id, "iri": iri, "included": entry["included"], "minted": minted}
             )
@@ -660,8 +698,9 @@ class VocabularyToolset(Toolset):
                     {
                         "iri": iri,
                         "ao_id": entry["ao_id"],
-                        "says": "Not in Auto Ontology any more: rebind it, or it is exported "
-                        "deprecated (if it was exported before) or left out.",
+                        "says": "Not in Auto Ontology any more. The export waits until a person "
+                        f"rebinds it (sdc-agents vocabulary rebind {iri} <term id>) or dismisses "
+                        f"it (sdc-agents vocabulary dismiss {iri}).",
                     }
                 )
                 continue
@@ -797,7 +836,9 @@ class VocabularyToolset(Toolset):
             for e in registry["entries"].values()
             if e["included"] and e["ao_id"] in snapshot["terms"]
         )
-        result = {"ready": not failures, "checked": checked, "failures": failures, "notes": notes}
+        waiting = self._state.unresolved(registry, snapshot)  # the export refuses these too
+        ready = not failures and not waiting
+        result = {"ready": ready, "checked": checked, "failures": failures, "notes": notes}
         self._audit.log(
             agent="vocabulary",
             tool="vocabulary_check",
@@ -934,6 +975,7 @@ def rebind(config: SDCAgentsConfig, iri: str, ao_id: str) -> dict:
         raise ValueError(f"Term {ao_id} already has an IRI.")
     entry["rebound_from"] = entry["ao_id"]
     entry["ao_id"] = ao_id
+    entry.update(_source(snapshot["terms"][ao_id]))
     entry["rebound_at"] = _now()
     entry["cleared_definition_hash"] = None
     entry["pii_confirmed_hash"] = None

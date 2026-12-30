@@ -17,15 +17,27 @@ from pydantic import BaseModel, Field, model_validator
 _ENV_VAR_PATTERN = re.compile(r"\$\{([^}]+)\}")
 
 
+class MissingVariableError(KeyError):
+    """The configuration names an environment variable that is not set."""
+
+    def __str__(self) -> str:  # KeyError shows only the quoted key
+        return (
+            f"The environment variable {self.args[0]} is not set, and the configuration uses it. "
+            "Set it and run the command again."
+        )
+
+
 def _substitute_env_vars(value: str) -> str:
     """Replace ${VAR} placeholders with environment variable values.
 
-    Raises KeyError if an environment variable is not set (fail closed).
+    Raises MissingVariableError if an environment variable is not set (fail closed).
     """
 
     def _replace(match: re.Match) -> str:
         var_name = match.group(1)
-        return os.environ[var_name]  # KeyError if missing — intentional
+        if var_name not in os.environ:
+            raise MissingVariableError(var_name)
+        return os.environ[var_name]
 
     return _ENV_VAR_PATTERN.sub(_replace, value)
 
@@ -240,7 +252,7 @@ def load_config(path: str | Path) -> SDCAgentsConfig:
 
     Raises:
         FileNotFoundError: If the config file doesn't exist.
-        KeyError: If a referenced environment variable is not set.
+        MissingVariableError: (a KeyError) If a referenced environment variable is not set.
     """
     raw = Path(path).read_text()
     data = yaml.safe_load(raw)
