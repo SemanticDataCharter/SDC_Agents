@@ -52,9 +52,15 @@ class FakeAutoOntology:
             "certification": "certified" if certified else "pending",
             "tags": extra.get("tags", []),
             "tables": [
-                {"id": f"t-{t}", "name": t, "schema_id": "s", "db_id": "db1"}
+                {
+                    "id": extra.get("table_id", f"t-{t}"),
+                    "name": t,
+                    "schema_id": "s",
+                    "db_id": "db1",
+                }
                 for t in extra.get("tables", ["orders"])
             ],
+            "schema_names": [extra.get("schema", "sales")],
             "related_terms": [],
             "modified": "2026-12-01T10:00:00Z",
         }
@@ -70,7 +76,17 @@ class FakeAutoOntology:
             items = sorted(self.terms.values(), key=lambda t: t["name"])
             skip, limit = int(params.get("skip", 0)), int(params.get("limit", 100))
             page = [
-                {k: t[k] for k in ("id", "name", "description", "synonyms", "certification")}
+                {
+                    k: t[k]
+                    for k in (
+                        "id",
+                        "name",
+                        "description",
+                        "synonyms",
+                        "certification",
+                        "schema_names",
+                    )
+                }
                 for t in items[skip : skip + limit]
             ]
             return httpx.Response(200, json={"terms": page, "total": len(items)})
@@ -399,6 +415,11 @@ async def test_after_a_reset_a_person_rebinds_the_iri(tmp_path, ao):
     assert refreshed["missing"] == [{"iri": NS + "customer", "ao_id": "t1", "candidates": ["t9"]}]
     assert "sdc-agents vocabulary rebind" in refreshed["missing_note"]
 
+    # the check says what the export will do
+    checked = await toolset.vocabulary_check()
+    assert checked["ready"] is False and checked["failures"] == []
+    assert "The export waits" in checked["notes"][0]["says"]
+
     # a model cannot mint the replacement a new IRI, or export everything deprecated
     with pytest.raises(ValueError, match="rebinds each"):
         await toolset.vocabulary_include(["t9"])
@@ -410,6 +431,84 @@ async def test_after_a_reset_a_person_rebinds_the_iri(tmp_path, ao):
     assert listed["terms"][0]["ao_id"] == "t9" and listed["terms"][0]["iri"] == NS + "customer"
     with pytest.raises(ValueError, match="still bound to term t9"):
         rebind(config, NS + "customer", "t2")
+
+
+async def _two_customers(config, ao):
+    """Two schemas with a "customer" table each, both exported."""
+    ao.terms.clear()
+    ao.add(
+        "c1",
+        "Customer Profile",
+        "A person who buys.",
+        tables=["customer"],
+        table_id="T1",
+        schema="crm",
+    )
+    ao.add(
+        "c2", "Account", "Who gets the bill.", tables=["customer"], table_id="T2", schema="billing"
+    )
+    toolset = _toolset(config, ao)
+    await toolset.vocabulary_refresh()
+    await toolset.vocabulary_include(["c1", "c2"])
+    assert (await toolset.vocabulary_export())["exported"] is True
+    ao.terms.clear()
+    return toolset
+
+
+def _candidates(refreshed):
+    return {m["ao_id"]: m["candidates"] for m in refreshed["missing"]}
+
+
+async def test_after_a_reset_tables_with_one_name_are_told_apart(tmp_path, ao):
+    config = _config(tmp_path)
+    toolset = await _two_customers(config, ao)
+    # The new name of one is the old name of the other. The tables decide.
+    ao.add("n1", "Account", "A person.", tables=["customer"], table_id="T1", schema="crm")
+    ao.add("n2", "Payer", "A payer.", tables=["customer"], table_id="T2", schema="billing")
+    assert _candidates(await toolset.vocabulary_refresh()) == {"c1": ["n1"], "c2": ["n2"]}
+
+    # A second reset, after rebinding, still finds them.
+    rebind(config, NS + "customer-profile", "n1")
+    rebind(config, NS + "account", "n2")
+    ao.terms.clear()
+    ao.add("m1", "Buyer", "A person.", tables=["customer"], table_id="T1", schema="crm")
+    ao.add("m2", "Payer", "A payer.", tables=["customer"], table_id="T2", schema="billing")
+    assert _candidates(await toolset.vocabulary_refresh()) == {"n1": ["m1"], "n2": ["m2"]}
+
+
+async def test_when_the_tables_have_new_ids_the_schema_tells_them_apart(tmp_path, ao):
+    toolset = await _two_customers(_config(tmp_path), ao)
+    ao.add("n1", "Buyer", "A person.", tables=["customer"], table_id="X1", schema="crm")
+    ao.add("n2", "Payer", "A payer.", tables=["customer"], table_id="X2", schema="billing")
+    assert _candidates(await toolset.vocabulary_refresh()) == {"c1": ["n1"], "c2": ["n2"]}
+
+
+async def test_a_registry_from_before_4_11_1_learns_its_tables_at_the_next_refresh(tmp_path, ao):
+    config = _config(tmp_path)
+    toolset = _toolset(config, ao)
+    await toolset.vocabulary_refresh()
+    await toolset.vocabulary_include(["t1"])
+    state = VocabularyState(config)
+    registry = state.registry()
+    for key in ("table_ids", "schemas"):
+        del registry["entries"][NS + "customer"][key]
+    state.save_registry(registry)
+    await toolset.vocabulary_refresh()
+    assert state.registry()["entries"][NS + "customer"]["schemas"] == ["sales"]
+
+
+async def test_rebind_shows_the_person_both_tables(tmp_path, ao, monkeypatch):
+    config = _config(tmp_path)
+    toolset = await _two_customers(config, ao)
+    ao.add("n2", "Payer", "", tables=["customer"], table_id="T2", schema="billing")
+    await toolset.vocabulary_refresh()
+    monkeypatch.setattr("sdc_agents.common.config.load_config", lambda path: config)
+    monkeypatch.setattr("sdc_agents.cli._at_a_terminal", lambda: True)
+    shown = CliRunner().invoke(
+        main, ["vocabulary", "rebind", NS + "customer-profile", "n2"], input="n\n"
+    )
+    assert "crm.customer" in shown.output and "billing.customer" in shown.output
+    assert "(no definition)" in shown.output
 
 
 async def test_the_namespace_cannot_change_once_iris_are_minted(tmp_path, ao):

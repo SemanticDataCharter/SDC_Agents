@@ -47,7 +47,7 @@ def test_missing_env_var_raises(tmp_path: Path):
     config_file.write_text('sdcstudio:\n  base_url: "${NONEXISTENT_SDC_VAR}"\n')
     # Ensure it's not set
     os.environ.pop("NONEXISTENT_SDC_VAR", None)
-    with pytest.raises(KeyError, match="NONEXISTENT_SDC_VAR"):
+    with pytest.raises(KeyError, match="variable NONEXISTENT_SDC_VAR is not set"):
         load_config(config_file)
 
 
