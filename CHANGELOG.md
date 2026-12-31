@@ -14,6 +14,19 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **A model gets only the contextual parts the person asked for.** The subject, provider, audit, attestation,
+  participation, protocol, workflow and access control are all optional. `select_contextual_components` picked the
+  first component in the library for every one of them. It now takes `places`, those the person named, and lists up to
+  10 choices for each under `choices`; `search` narrows them. It chooses nothing. `context_description`, which did
+  nothing, and `contextual` in the answer are gone. The server's instructions tell an assistant never to add one unasked.
+
+### Fixed
+- `contextual` takes a choice as the tool lists it, and an empty place is left out. SDCStudio refused both. A name that
+  is not a contextual place is refused before anything is sent; SDCStudio ignored it.
+
 ## [4.11.1] - 2026-12-30
 
 Fixes to the Vocabulary toolset from a trial against Auto Ontology 1.5.0. No tool or manifest changed.

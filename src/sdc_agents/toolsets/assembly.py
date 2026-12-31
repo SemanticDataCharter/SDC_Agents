@@ -1,7 +1,7 @@
 """Assembly toolset — discover components and assemble data models.
 
 Discovers catalog components matching datasource structure, proposes
-Cluster hierarchies, selects contextual components, and calls the
+Cluster hierarchies, lists contextual components to choose from, and calls the
 SDCStudio Assembly API to produce published data models, or drafts a
 person checks and publishes in SDCStudio (``publish=False``).
 
@@ -86,6 +86,40 @@ CONTEXTUAL_SLOT_TYPES: dict[str, str] = {
     "workflow": "cluster",
     "acs": "xdlink",
 }
+
+
+#: How many components are listed for one contextual place.
+_CHOICES = 10
+
+
+def _check_places(places) -> None:
+    unknown = [place for place in places if place not in CONTEXTUAL_SLOT_TYPES]
+    if unknown:
+        raise ValueError(
+            f"Not a contextual place of a model: {', '.join(map(str, unknown))}. The places are "
+            f"{', '.join(CONTEXTUAL_SLOT_TYPES)}."
+        )
+
+
+def _contextual_refs(contextual: Optional[dict]) -> dict:
+    """What is sent: each place the person filled, as its ct_id. An empty place is one left out."""
+    if not contextual:
+        return {}
+    if not isinstance(contextual, dict):
+        raise ValueError('contextual must be an object, such as {"subject": {"ct_id": "..."}}')
+    _check_places(contextual)
+    refs = {}
+    for place, ref in contextual.items():
+        if not ref:
+            continue
+        ct_id = ref.get("ct_id") if isinstance(ref, dict) else None
+        if not isinstance(ct_id, str) or not ct_id:
+            raise ValueError(
+                f"contextual.{place} takes one published component the person chose, as "
+                '{"ct_id": "..."}. Leave it out for none.'
+            )
+        refs[place] = {"ct_id": ct_id}
+    return refs
 
 
 #: The id estimate_assembly returns: the first 12 hex characters of a SHA-256.
@@ -706,26 +740,36 @@ class AssemblyToolset(Toolset):
         return result
 
     async def select_contextual_components(
-        self, context_description: Optional[str] = None
+        self, places: list[str], search: Optional[str] = None
     ) -> dict:
-        """Select contextual components from default project.
+        """List what the person could choose for the contextual places they asked for.
 
-        Queries the catalog for all 9 contextual slot types supported by the
-        SDCStudio Assembly API: audit, attestation, party, subject, provider,
-        participation, protocol, workflow, and acs.
-
-        Uses the catalog components endpoint with type filtering to find
-        published components in the default library project.
+        Every contextual part of a model is optional: its audit, attestation, subject
+        (also called party), provider, participation, protocol, workflow and acs (access
+        control). Call this only when the person asks for one, with only the places they
+        named. It chooses nothing. Show them the choices, and send in ``contextual`` only
+        what they picked. Once a model is published its parts cannot be taken out.
 
         Args:
-            context_description: Optional description to guide component selection.
+            places: The places the person named, one or more of audit, attestation,
+                party, subject, provider, participation, protocol, workflow and acs.
+            search: Optional words to look for in the components' text.
 
         Returns:
-            Dict with ``notice``, contextual component selections (each
-            ``{ct_id, user_text: {label}}``) and project name.
+            Dict with ``notice``, ``project`` (the default library project) and
+            ``choices``: for each place, up to 10 published components, each
+            ``{ct_id, user_text: {label, description}}``. ``more`` names the places with
+            more than are listed; use ``search`` to narrow them.
         """
         start_time = time.monotonic()
 
+        if not isinstance(places, list) or not places:
+            raise ValueError(
+                "places must name the contextual places the person asked for, one or more of "
+                f"{', '.join(CONTEXTUAL_SLOT_TYPES)}. They are all optional: for none, do not "
+                "call this tool and leave contextual out."
+            )
+        _check_places(places)
         project = self._config.sdcstudio.default_library_project
         if not project:
             raise ValueError(
@@ -733,38 +777,40 @@ class AssemblyToolset(Toolset):
                 "Set sdcstudio.default_library_project in your config."
             )
 
-        # Fetch each contextual slot from the catalog components endpoint. A
-        # slot is a model field; the catalog filters by component TYPE, so each
-        # slot is asked for by the type the DM field holds (dmgen.models.DM).
-        # Until 4.5.0 the slot name was sent as the type, and the catalog
-        # answered an empty list for the five slots that are not type names,
-        # so subject, provider, protocol, workflow and acs were silently empty.
-        contextual: dict[str, dict | None] = {slot: None for slot in CONTEXTUAL_SLOT_TYPES}
-
-        for slot, component_type in CONTEXTUAL_SLOT_TYPES.items():
-            resp = await self._http.get(
-                "/api/v1/catalog/components/",
-                params={"project": project, "type": component_type},
-            )
+        # A place is a model field; the catalog filters by component TYPE, so each place is
+        # asked for by the type the field holds (dmgen.models.DM).
+        choices: dict[str, list[dict]] = {}
+        more: list[str] = []
+        for place in dict.fromkeys(places):
+            params = {"project": project, "type": CONTEXTUAL_SLOT_TYPES[place]}
+            params["page_size"] = str(_CHOICES)
+            if search:
+                params["search"] = search
+            resp = await self._http.get("/api/v1/catalog/components/", params=params)
             resp.raise_for_status()
             data = resp.json()
-            results = data.get("results", data) if isinstance(data, dict) else data
-            if results:
-                comp = results[0]
-                contextual[slot] = quote_fields(
-                    {"ct_id": comp.get("ct_id", ""), "label": comp.get("label", "")}, ["label"]
+            found = data.get("results", []) if isinstance(data, dict) else data
+            choices[place] = [
+                quote_fields(
+                    {
+                        "ct_id": comp.get("ct_id", ""),
+                        "label": comp.get("label", ""),
+                        "description": comp.get("description") or "",
+                    },
+                    ["label", "description"],
                 )
+                for comp in found[:_CHOICES]
+            ]
+            count = data.get("count") if isinstance(data, dict) else None
+            if (count if isinstance(count, int) else len(found)) > len(choices[place]):
+                more.append(place)
 
-        result = {
-            "notice": NOTICE,
-            "contextual": contextual,
-            "project": project,
-        }
+        result = {"notice": NOTICE, "choices": choices, "more": more, "project": project}
 
         self._audit.log(
             agent="assembly",
             tool="select_contextual_components",
-            inputs={"context_description": context_description, "project": project},
+            inputs={"places": places, "search": search, "project": project},
             outputs=result,
             start_time=start_time,
         )
@@ -807,8 +853,9 @@ class AssemblyToolset(Toolset):
         if "components" not in assembly_tree and "clusters" not in assembly_tree:
             raise ValueError("assembly_tree must have 'components' and/or 'clusters'")
         payload: dict = {"title": title, "description": description, "data": assembly_tree}
-        if contextual:
-            payload["contextual"] = contextual
+        refs = _contextual_refs(contextual)
+        if refs:
+            payload["contextual"] = refs
         if not publish:
             payload["publish"] = False
         return payload
@@ -834,7 +881,8 @@ class AssemblyToolset(Toolset):
             title: Title for the new data model.
             description: Description of the data model.
             assembly_tree: The assembly tree ``assemble_model`` would send.
-            contextual: Optional contextual component references.
+            contextual: Only the contextual parts the person asked for, each
+                ``{"ct_id": "..."}``. Leave it out for none.
             publish: True (the default) to price a published model; False to price a
                 draft. Send the same value to ``assemble_model``.
 
@@ -902,8 +950,9 @@ class AssemblyToolset(Toolset):
             assembly_tree: Complete assembly tree with hierarchy and components.
                 Components may be reuse refs (``{"ct_id": "..."}``}) or mint
                 refs (``{"label": "...", "data_type": "..."}``).
-            contextual: Optional contextual component references (audit,
-                attestation, party, etc.). Each value is a component ref dict.
+            contextual: Only the contextual parts the person asked for (subject,
+                provider, audit and so on), each ``{"ct_id": "..."}``. Leave it out
+                for none: every one is optional.
             estimate_id: The ``estimate_id`` from ``estimate_assembly`` for this
                 title, tree and ``publish``. The server refuses the build if they
                 changed.

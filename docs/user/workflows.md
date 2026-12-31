@@ -56,12 +56,10 @@ Matched columns become reuse refs (`{"ct_id": ...}`); unmatched columns become r
 ### Step 5: Assemble and publish
 
 ```python
-contextual = await assembly.select_contextual_components()
 request = dict(
     title="Patient Lab Results",
     description="Lab results from the patient export",
     assembly_tree=proposal["hierarchy"],
-    contextual=contextual["contextual"],
 )
 estimate = await assembly.estimate_assembly(**request)
 # Show the person estimate["total_credits"]; assemble only once they agree.
@@ -70,6 +68,14 @@ model = await assembly.assemble_model(
     estimate_id=estimate["estimate_id"],
     expected_total_credits=estimate["total_credits"],
 )
+```
+
+A model's contextual parts (subject, provider, audit and so on) are all optional, and the build above has none. If the person asks for one, list the choices for that place, let them pick, and send only what they picked, to both calls:
+
+```python
+found = await assembly.select_contextual_components(["subject"])
+# {"choices": {"subject": [{"ct_id": ..., "user_text": {"label": ..., "description": ...}}, ...]}, "more": [], ...}
+request["contextual"] = {"subject": {"ct_id": "<the one they chose>"}}
 ```
 
 Show the person each of the estimate's `warnings` too. If the title, the tree or the publish choice changed since the estimate, or the build would cost more than `total_credits`, SDCStudio refuses it before anything is funded and `assemble_model` raises `ValueError` saying to estimate again.

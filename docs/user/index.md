@@ -40,7 +40,7 @@ The primary path: from a data source to a published model in SDCStudio, or to a 
    │ Mapping Agent      │   │ Assembly Agent (6 tools)     │
    │ (3 tools)          │   │ discover reusable components,│
    │ column → component │   │ propose Cluster hierarchy,   │
-   │ suggestions        │   │ select contextual components,│
+   │ suggestions        │   │ list contextual choices,     │
    └────────────────────┘   │ assemble_model               │
                             └──────────────┬───────────────┘
                                            ▼
