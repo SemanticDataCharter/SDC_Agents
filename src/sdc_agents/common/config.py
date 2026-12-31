@@ -96,7 +96,7 @@ class DatasourceConfig(BaseModel):
     query_timeout_seconds: int = Field(default=30, gt=0)  # SQL statement timeout
     # SQL only. Set true to state that the connection's database role can only
     # read. Needed for dialects with no session read-only setting (SQL Server,
-    # Snowflake, Databricks, ...), which are otherwise refused.
+    # Snowflake, ...), which are otherwise refused.
     read_only_role: bool = False
 
 
