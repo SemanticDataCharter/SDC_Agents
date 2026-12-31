@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sdc-agents"
-version = "4.11.1"
+version = "4.12.0"
 description = "Purpose-scoped toolsets for SDC4 data operations, each served as an MCP server"
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,6 +34,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2",   # the introspect toolset uses the asyncio extension (needs greenlet)
     "motor>=3.6",
     "jsonpath-ng>=1.6",
+    "rdflib>=7",               # the Assembly toolset reads your ontology (ontology.file)
     "sdcvalidator>=4.7.0",      # local validation; recover() for the Generator's Exceptional Values
     # Security floors for packages pulled in by the dependencies above
     # (pip-audit, 2026-11-15). Each is the lowest release fixing every advisory listed.
@@ -64,8 +65,6 @@ dev = [
     # `pip install -e ".[dev]"` must be able to run them. Without this they
     # fail on a missing google.cloud and look like a code fault.
     "sdc-agents[bigquery]",
-    # The Vocabulary toolset's check 6 parses its Turtle with rdflib when it is installed.
-    "rdflib>=7",
 ]
 bigquery = [
     "google-cloud-bigquery>=3",

@@ -26,7 +26,7 @@ Both work with any MCP client, such as Claude or Cursor, and both build from the
 SDC Agents is an open-source suite of **nine purpose-scoped toolsets** for **design time**: building SDC4 data models in [SDCStudio](https://github.com/Axius-SDC/SDCStudio) from the data sources a customer already has. Each toolset is served as its own [MCP](https://modelcontextprotocol.io/) server over stdio, so the agent is whatever MCP client you run (Claude Desktop, Claude Code, Cursor, an IDE, your own code) with whatever model it uses, or the built-in runner (`sdc-agents run`) with a model you choose. No toolset calls a model. The toolsets:
 
 1. **Introspect structure.** Read the structure of SQL databases, BigQuery, MongoDB collections, CSV and JSON files (read-only; sample values go back to the caller but are stripped from the cache and audit log).
-2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge), and turn the terms the customer certified in [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) into a SKOS vocabulary with permanent IRIs (Vocabulary).
+2. **Gather context.** Index the customer's data dictionaries, glossaries and ontologies (Knowledge), and turn the terms the customer certified in [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) into a SKOS vocabulary with permanent IRIs (Vocabulary, deprecated: [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft) replaces it).
 3. **Suggest mappings.** Rank published SDC4 components for each column by type compatibility and name similarity.
 4. **Assemble models.** Find reusable catalog components, propose a Cluster hierarchy, and call SDCStudio's Assembly API, which creates any new components and **publishes** the data model, or makes a **draft** for someone to check and publish in SDCStudio.
 
@@ -51,8 +51,8 @@ Each toolset is its own server process with a narrowly scoped set of tools, its 
 | **Validation Agent** | Validate sample records locally against their published schemas; settle an exchange on the Verifiable Settlement Layer for a signed receipt | HTTPS (public catalog for schemas; token auth for settlement) | None |
 | **Distribution Agent** | Load SDC4 ontologies and schema RDF into a development triplestore; check destination connectivity | Configured destinations only | None |
 | **Knowledge Agent** | Index customer context (CSV, JSON, TTL, Markdown, PDF, DOCX) into a local vector store | None | Read-only (files) |
-| **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, assemble models through the Assembly API, published or as drafts | HTTPS (Assembly API) | None |
-| **Vocabulary** | Read the terms certified in NVIDIA Auto Ontology, mint a permanent IRI for each included term, check them, and export a SKOS vocabulary | The configured Auto Ontology deployment only | None |
+| **Assembly Agent** | Discover reusable components, propose Cluster hierarchies, link new components to terms of your own ontology, assemble models through the Assembly API, published or as drafts | HTTPS (Assembly API) | None |
+| **Vocabulary** | Deprecated: goes away in 4.13.0. Read the terms certified in NVIDIA Auto Ontology, mint a permanent IRI for each included term, check them, and export a SKOS vocabulary | The configured Auto Ontology deployment only | None |
 
 ### Security Principles
 
@@ -250,7 +250,30 @@ set `sdcstudio.billing: false`: the wallet check makes no call and the servers s
 are spent. [`sdc-agents.sovereign.example.yaml`](sdc-agents.sovereign.example.yaml) puts both
 together.
 
-### A vocabulary from NVIDIA Auto Ontology
+### Terms from your own ontology
+
+New components can be linked to the terms of your own ontology. Make it in
+[OntoDraft](https://github.com/SemanticDataCharter/OntoDraft), from documents, from NVIDIA Auto
+Ontology, or from both; attach the Turtle file to your project in SDCStudio; and name the same
+file here:
+
+```yaml
+ontology:
+  file: "./shop.ttl"
+  column_map: "./shop-columns.csv"   # which term each database column means; from OntoDraft
+```
+
+The Assembly toolset then puts each column's term on the new component it proposes, finds other
+terms in the file (`find_terms`), and can ask SDCStudio for published ones (`suggest_terms`). An
+address that came from none of these is refused before anything is sent. See
+[Workflow 1c](docs/user/workflows.md#workflow-1c-link-new-components-to-your-own-ontology).
+
+### A vocabulary from NVIDIA Auto Ontology (deprecated)
+
+The Vocabulary toolset goes away in 4.13.0. OntoDraft replaces it: it reads Auto Ontology itself
+and can keep the addresses made here. In OntoDraft, create an ontology with the same namespace,
+then choose `.sdc-cache/vocabulary/registry.json` as **Addresses from SDC_Agents** before you add
+terms ([guide](https://github.com/SemanticDataCharter/OntoDraft/blob/main/docs/auto-ontology.md)).
 
 The Vocabulary toolset reads the terms a company's people certified in an
 [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology) deployment
@@ -455,9 +478,9 @@ code at every log level; the reason, which can quote the source value, only at
 
 **KnowledgeToolset** (3 tools): `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` — local Chroma vector store
 
-**AssemblyToolset** (6 tools): `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model, or makes a draft with `publish: false` (synchronously when every component is reused, as a background task when some must be created); `assembly_status` reports how a background build ended
+**AssemblyToolset** (8 tools): `discover_components`, `propose_cluster_hierarchy`, `find_terms`, `suggest_terms`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` — `estimate_assembly` prices the build without charging, and `assemble_model` passes its `estimate_id` and `total_credits` so the server refuses a changed or dearer build; catalog-first component reuse; `assemble_model` posts to the Assembly API, which publishes the model, or makes a draft with `publish: false` (synchronously when every component is reused, as a background task when some must be created); `assembly_status` reports how a background build ended
 
-**VocabularyToolset** (5 tools): `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` — reads NVIDIA Auto Ontology's REST API only; an IRI registry in `.sdc-cache/vocabulary/`; SKOS Turtle export after seven checks
+**VocabularyToolset** (5 tools, deprecated): `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` — reads NVIDIA Auto Ontology's REST API only; an IRI registry in `.sdc-cache/vocabulary/`; SKOS Turtle export after seven checks
 
 **Runner** (`sdc-agents run`): an MCP client of the toolset servers driven by one OpenAI-compatible chat endpoint
 
@@ -472,7 +495,8 @@ code at every log level; the reason, which can quote the source value, only at
 - **[SDCStudio](https://github.com/Axius-SDC/SDCStudio)** — SDC4 data model creation and management platform (provides the Catalog and Assembly APIs and the Verifiable Settlement Layer; generates the app stacks and Supabase kits that carry operational data)
 - **[sdcmodeler](https://github.com/Axius-SDC/sdcmodeler)** — the modeler's client for SDCStudio: start here when you are building an app or a feature rather than bringing existing data
 - **[SDCRM](https://github.com/SemanticDataCharter/SDCRM)** — SDC4 Reference Model specification
-- **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; the Vocabulary toolset reads its certified terms
+- **[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology)** — drafts what a company's data means from its databases; OntoDraft reads its certified terms
+- **[OntoDraft](https://github.com/SemanticDataCharter/OntoDraft)**: makes the ontology the Assembly toolset links new components to, from documents and from Auto Ontology
 
 ---
 

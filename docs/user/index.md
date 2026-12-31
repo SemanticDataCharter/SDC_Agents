@@ -28,7 +28,7 @@ The primary path: from a data source to a published model in SDCStudio, or to a 
    (structure only)
              │
              │      ┌────────────────────┐   ┌──────────────────────────┐
-             │      │ Catalog Agent      │   │ Vocabulary (5 tools)     │
+             │      │ Catalog Agent      │   │ Vocabulary (deprecated)  │
              │      │ (7 tools)          │   │ certified terms from     │
              │      │ published models   │   │ NVIDIA Auto Ontology     │
              │      └─────────┬──────────┘   └──────────────────────────┘
@@ -37,10 +37,10 @@ The primary path: from a data source to a published model in SDCStudio, or to a 
              ├────────────────┤
              ▼                ▼
    ┌────────────────────┐   ┌──────────────────────────────┐
-   │ Mapping Agent      │   │ Assembly Agent (6 tools)     │
+   │ Mapping Agent      │   │ Assembly Agent (8 tools)     │
    │ (3 tools)          │   │ discover reusable components,│
    │ column → component │   │ propose Cluster hierarchy,   │
-   │ suggestions        │   │ select contextual components,│
+   │ suggestions        │   │ link terms, list choices,    │
    └────────────────────┘   │ assemble_model               │
                             └──────────────┬───────────────┘
                                            ▼
@@ -49,7 +49,7 @@ The primary path: from a data source to a published model in SDCStudio, or to a 
 ```
 
 1. **Introspect** the source. Only structure reaches the cache and the audit log; sample values go back to the caller and nowhere else.
-2. **Gather context.** The Knowledge Agent indexes the customer's own documents for `query_knowledge`; the Vocabulary toolset turns the terms the customer certified in NVIDIA Auto Ontology into a SKOS vocabulary with permanent IRIs. Their answers inform the conversation; no tool feeds them into assembly automatically.
+2. **Gather context.** The Knowledge Agent indexes the customer's own documents for `query_knowledge`; the Vocabulary toolset (deprecated) turns the terms the customer certified in NVIDIA Auto Ontology into a SKOS vocabulary with permanent IRIs. Their answers inform the conversation; no tool feeds them into assembly automatically. Your own ontology does reach assembly: with `ontology.file` and `ontology.column_map` set, each new component gets its column's term (see [Workflow 1c](workflows.md#workflow-1c-link-new-components-to-your-own-ontology)).
 3. **Suggest mappings.** `mapping_suggest` ranks components of a cached published model for each column by type compatibility and name similarity; `mapping_confirm` saves the chosen mapping.
 4. **Assemble.** `discover_components` searches the published catalog for reusable components, `propose_cluster_hierarchy` arranges matches (and unmatched columns, as components to create) into Clusters, and `assemble_model` posts the tree to the Assembly API. SDCStudio **publishes** the model, or makes a draft with `publish: false`: synchronously when every component is reused, or as a background task, which `assembly_status` reports on, when new components must be created.
 
@@ -112,7 +112,7 @@ The cache root defaults to `.sdc-cache` but is configurable via the `cache.root`
 | Document | Description |
 |---|---|
 | **[Configuration Reference](configuration.md)** | All config fields, annotated YAML, environment variable substitution, working examples |
-| **[Agent & Tool Reference](tool-reference.md)** | All 38 tools across 9 toolsets — parameters, return shapes, access scopes |
+| **[Agent & Tool Reference](tool-reference.md)** | All 40 tools across 9 toolsets — parameters, return shapes, access scopes |
 | **[MCP Integration](mcp-integration.md)** | Serve each toolset as an MCP server for Claude Desktop, Claude Code, Cursor, and generic stdio clients |
 | **[Common Workflows](workflows.md)** | Step-by-step guides: building a model from a datasource, testing it with sample records, audit troubleshooting, development triplestore |
 

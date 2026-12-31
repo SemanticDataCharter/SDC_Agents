@@ -130,13 +130,15 @@ def error_client():
     return httpx.AsyncClient(transport=transport, base_url="https://test.local")
 
 
-async def test_get_tools_returns_six(assembly_config, assembly_client):
-    """Assembly toolset exposes exactly 6 tools."""
+async def test_get_tools_returns_eight(assembly_config, assembly_client):
+    """Assembly toolset exposes exactly 8 tools."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
     tools = list(toolset.tool_methods())
-    assert len(tools) == 6
+    assert len(tools) == 8
     names = set(tools)
     assert names == {
+        "find_terms",
+        "suggest_terms",
         "discover_components",
         "propose_cluster_hierarchy",
         "select_contextual_components",
@@ -266,46 +268,121 @@ async def test_propose_cluster_hierarchy_with_unmatched(assembly_config, assembl
         assert "data_type" in ref
 
 
-async def test_select_contextual_components(assembly_config, assembly_client):
-    """Select contextual components from default project — all 9 slots."""
+async def test_contextual_choices_are_only_for_the_places_asked_for(assembly_config):
+    """Nothing is chosen, and the catalog is asked for no other place."""
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        answer = make_contextual_components_response(component_type=request.url.params["type"])
+        if request.url.params["type"] == "party":
+            answer["results"] = [
+                {**answer["results"][0], "ct_id": f"clparty{n}"} for n in range(10)
+            ]
+            answer["count"] = 14
+        return httpx.Response(200, json=answer)
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://test.local"
+    )
+    toolset = AssemblyToolset(config=assembly_config, http_client=client)
+    result = await toolset.select_contextual_components(["subject", "protocol"], search="customer")
+
+    assert set(result) == {"notice", "choices", "more", "project"}
+    assert [(q["type"], q["search"]) for q in asked] == [
+        ("party", "customer"),
+        ("xdstring", "customer"),
+    ]
+    assert len(result["choices"]["subject"]) == 10 and result["more"] == ["subject"]
+    assert result["choices"]["protocol"] == [
+        {
+            "ct_id": "clctx_protocol_string",
+            "user_text": {"label": "protocol", "description": "Default XdString component"},
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "place, component_type",
+    [
+        ("audit", "audit"),
+        ("attestation", "attestation"),
+        ("party", "party"),
+        ("subject", "party"),
+        ("provider", "party"),
+        ("participation", "participation"),
+        ("protocol", "xdstring"),
+        ("workflow", "cluster"),
+        ("acs", "xdlink"),
+    ],
+)
+async def test_each_contextual_place_has_choices(
+    assembly_config, assembly_client, place, component_type
+):
+    """Each is asked for by the type its model field holds (4.5.0)."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
+    choices = (await toolset.select_contextual_components([place]))["choices"]
+    expected = make_contextual_components_response(component_type=component_type)["results"][0]
+    assert [c["ct_id"] for c in choices[place]] == [expected["ct_id"]]
 
-    result = await toolset.select_contextual_components()
 
-    assert result["project"] == "SDC4-Core"
-    assert "contextual" in result
-    ctx = result["contextual"]
+@pytest.mark.parametrize("places, says", [([], "all optional"), (["owner"], "owner")])
+async def test_choices_need_a_place_the_person_named(
+    assembly_config, assembly_client, places, says
+):
+    toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
+    with pytest.raises(ValueError, match=says):
+        await toolset.select_contextual_components(places)
 
-    # All 9 contextual slots must be present
-    expected_slots = {
-        "audit",
-        "attestation",
-        "party",
-        "subject",
-        "provider",
-        "participation",
-        "protocol",
-        "workflow",
-        "acs",
-    }
-    assert set(ctx.keys()) == expected_slots
 
-    # With our mock data, all 9 should be found: the five slots that are not
-    # type names are asked for by the type the model field holds (4.5.0).
-    assert all(ctx[slot] is not None for slot in expected_slots), ctx
-    assert ctx["subject"]["user_text"]["label"] == "party-identifier"
-    assert ctx["protocol"]["ct_id"] == "clctx_protocol_string"
-    assert ctx["workflow"]["ct_id"] == "clctx_workflow_cluster"
-    assert ctx["acs"]["ct_id"] == "clctx_acs_link"
-    assert ctx["audit"]["user_text"]["label"] == "audit-trail"
-    assert ctx["attestation"]["user_text"]["label"] == "attestation"
-    assert ctx["party"]["user_text"]["label"] == "party-identifier"
-    assert ctx["subject"]["user_text"]["label"] == "party-identifier"  # a Party, since 4.5.0
-    assert ctx["provider"]["user_text"]["label"] == "party-identifier"  # a Party, since 4.5.0
-    assert ctx["participation"]["user_text"]["label"] == "participation"
-    assert ctx["protocol"]["user_text"]["label"] == "protocol"
-    assert ctx["workflow"]["user_text"]["label"] == "workflow"
-    assert ctx["acs"]["user_text"]["label"] == "acs"
+@pytest.mark.parametrize("call", ["estimate_assembly", "assemble_model"])
+@pytest.mark.parametrize(
+    "contextual, sent",
+    [
+        (None, None),
+        ({}, None),
+        ({"subject": None, "audit": None}, None),
+        # A choice as the tool lists it: only its ct_id goes to the server.
+        (
+            {"subject": {"ct_id": "clp", "user_text": {"label": "Customer"}}, "audit": None},
+            {"subject": {"ct_id": "clp"}},
+        ),
+    ],
+)
+async def test_only_what_the_person_chose_is_sent(assembly_config, call, contextual, sent):
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={**make_assembly_api_response(), "total_credits": 500})
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://test.local"
+    )
+    toolset = AssemblyToolset(config=assembly_config, http_client=client)
+    await getattr(toolset, call)(
+        title="T",
+        description="D",
+        assembly_tree={"label": "t", "components": [{"ct_id": "clx"}]},
+        contextual=contextual,
+    )
+    assert bodies[0].get("contextual") == sent
+
+
+@pytest.mark.parametrize(
+    "contextual, says",
+    [
+        ({"owner": {"ct_id": "clp"}}, "Not a contextual place"),
+        ({"subject": {"label": "Me", "data_type": "Party"}}, "contextual.subject"),
+        ({"subject": [{"ct_id": "clp"}]}, "contextual.subject"),
+    ],
+)
+async def test_a_wrong_contextual_part_is_refused_before_anything_is_sent(
+    assembly_config, assembly_client, contextual, says
+):
+    toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
+    with pytest.raises(ValueError, match=says):
+        await toolset.assemble_model("T", "D", {"label": "t", "components": []}, contextual)
 
 
 async def test_assemble_model(assembly_config, assembly_client):
@@ -401,7 +478,7 @@ async def test_assemble_model_with_contextual(assembly_config):
 
 
 async def test_assemble_model_api_error(assembly_config, error_client):
-    """Assembly API error raises HTTPStatusError."""
+    """A refused request says what SDCStudio said."""
     toolset = AssemblyToolset(config=assembly_config, http_client=error_client)
 
     assembly_tree = {
@@ -410,7 +487,7 @@ async def test_assemble_model_api_error(assembly_config, error_client):
         "clusters": [],
     }
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(ValueError, match="Invalid component reference: clxyz_invalid"):
         await toolset.assemble_model(
             title="Bad Model",
             description="Should fail",
@@ -667,7 +744,7 @@ async def test_backward_compat_inferred_type(assembly_config, assembly_client, t
 
 
 async def test_mint_ref_carries_metadata(assembly_config, assembly_client):
-    """Unmatched columns pass description/units/enumeration to mint refs."""
+    """Unmatched columns pass description and units to mint refs."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
 
     matches = [
@@ -694,7 +771,8 @@ async def test_mint_ref_carries_metadata(assembly_config, assembly_client):
     assert ref["data_type"] == "XdQuantity"
     assert ref["description"] == "Systolic Blood Pressure"
     assert ref["units"] == "mmHg"
-    assert ref["enumeration"] == {"1": "Acceptable", "2": "Questionable"}
+    # SDCStudio refuses a key it does not know, and took this one with the whole request.
+    assert "enumeration" not in ref
 
 
 # --- Catalog-first component discovery ---

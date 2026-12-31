@@ -89,6 +89,10 @@ def serve(ctx: click.Context, toolset: str | None) -> None:
 
     from sdc_agents.mcp_server import serve_stdio
 
+    if toolset == "vocabulary":
+        from sdc_agents.toolsets.vocabulary import DEPRECATED
+
+        click.echo(DEPRECATED, err=True)
     serve_stdio(toolset, config)
 
 
@@ -184,7 +188,13 @@ def _vocabulary_tool(ctx: click.Context, tool: str, **arguments) -> None:
 
 @main.group()
 def vocabulary() -> None:
-    """Build a SKOS vocabulary from terms certified in NVIDIA Auto Ontology."""
+    """Deprecated: build a SKOS vocabulary from terms certified in NVIDIA Auto Ontology.
+
+    Goes away in 4.13.0. OntoDraft replaces it.
+    """
+    from sdc_agents.toolsets.vocabulary import DEPRECATED
+
+    click.echo(DEPRECATED, err=True)
 
 
 @vocabulary.command("refresh")
