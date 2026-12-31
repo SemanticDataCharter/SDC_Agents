@@ -219,6 +219,14 @@ async def test_each_new_part_comes_with_its_concepts(tmp_path):
     assert second["user_text"] == {"label": "Items"} and second["links"] == []
 
 
+async def test_the_contextual_parts_attached_are_named(tmp_path):
+    attached = {"subject": {"ct_id": "clsubject0001"}}
+    toolset, _ = _toolset(
+        tmp_path, _job("completed", publish=False, published=False, contextual=attached)
+    )
+    assert (await toolset.assembly_status(JOB))["contextual"] == attached
+
+
 @pytest.mark.parametrize("bad", ["", "../x", "a/b", "a?b", None])
 async def test_a_malformed_job_id_makes_no_request(tmp_path, bad):
     toolset, calls = _toolset(tmp_path, _job("completed"))

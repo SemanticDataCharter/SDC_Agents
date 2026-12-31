@@ -1626,8 +1626,9 @@ class AssemblyToolset(Toolset):
             ended, also ``dm_ct_id``, ``published``, ``generated``, ``finalize_error``
             (why publishing or generating did not finish), ``concept_links`` (each new
             part with the concepts it was linked to; ``links`` is empty where none was
-            confirmed) and, for a draft, ``bench_url``. ``step``, ``error``,
-            ``finalize_error`` and other server text are under ``user_text``.
+            confirmed), ``contextual`` (the contextual parts attached, by place) and, for a
+            draft, ``bench_url``. ``step``, ``error``, ``finalize_error`` and other server
+            text are under ``user_text``.
 
         Raises:
             ValueError: If the id is malformed, there is no such job, or the job is not
@@ -1660,7 +1661,7 @@ class AssemblyToolset(Toolset):
         }
         if ended and outcome != "no_model":
             result["dm_ct_id"] = dm_ct_id
-            for key in ("published", "generated", "concept_links"):
+            for key in ("published", "generated", "concept_links", "contextual"):
                 if key in inner:
                     result[key] = inner[key]
             if outcome in ("draft", "not_published") and inner.get("bench_url"):

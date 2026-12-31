@@ -791,7 +791,7 @@ Report on a model SDCStudio is building in the background: one read of `GET /api
 | `no_model` | The build failed and made no model |
 | `unknown` | SDCStudio did not say whether the model is published |
 
-Once the build has made a model: `dm_ct_id`, `published`, `generated`, `finalize_error` (why publishing or generating did not finish), `bench_url` for a draft, and `concept_links`: each new part, and the model, with the concepts it was linked to. Empty `links` means no link was confirmed, which is ordinary. `step`, `error`, `finalize_error`, labels, predicates and IRIs are under `user_text`; the reasons are returned whole.
+Once the build has made a model: `dm_ct_id`, `published`, `generated`, `finalize_error` (why publishing or generating did not finish), `bench_url` for a draft, `contextual` (the contextual parts attached, by place), and `concept_links`: each new part, and the model, with the concepts it was linked to. Empty `links` means no link was confirmed, which is ordinary. `step`, `error`, `finalize_error`, labels, predicates and IRIs are under `user_text`; the reasons are returned whole.
 
 ```json
 {

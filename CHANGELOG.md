@@ -28,6 +28,7 @@ later; everything else works as before. The manifests of Assembly and Vocabulary
 - A new component or cluster in the tree takes `semantic_links`. `estimate_assembly` and `assemble_model` refuse an
   address that came from neither your ontology file nor a suggestion, before anything is sent.
 - `discover_components` takes `table`, for one table of a datasource, and says which table each column is in.
+- `assembly_status` names the contextual parts that were attached, under `contextual`.
 
 ### Deprecated
 - **The Vocabulary toolset goes away in 4.13.0.** OntoDraft replaces it and can keep your addresses: create an ontology
