@@ -63,9 +63,6 @@ knowledge:
   snowflake_warehouse:
     type: "sql"
     connection_string: "snowflake://${SNOWFLAKE_USER}:${SNOWFLAKE_PASSWORD}@${SNOWFLAKE_ACCOUNT}/${SNOWFLAKE_DATABASE}/${SNOWFLAKE_SCHEMA}?warehouse=${SNOWFLAKE_WAREHOUSE}"
-  databricks_warehouse:
-    type: "sql"
-    connection_string: "databricks://token:${DATABRICKS_TOKEN}@${DATABRICKS_HOST}:443/${DATABRICKS_CATALOG}.${DATABRICKS_SCHEMA}?http_path=${DATABRICKS_HTTP_PATH}"
 
 # Output settings
 output:
@@ -239,7 +236,7 @@ A named dictionary. Each entry defines a datasource the Introspect Agent can rea
 | `project` | str | No | `null` | GCP project ID (for `bigquery` type) |
 | `dataset` | str | No | `null` | BigQuery dataset name |
 | `query_timeout_seconds` | int | No | `30` | SQL statement timeout (PostgreSQL, MySQL) |
-| `read_only_role` | bool | No | `false` | SQL only. States that the connection's role can only read. Required for dialects with no session read-only setting (SQL Server, Snowflake, Databricks and others) |
+| `read_only_role` | bool | No | `false` | SQL only. States that the connection's role can only read. Required for dialects with no session read-only setting (SQL Server, Snowflake and others) |
 
 **Required fields by type:**
 
@@ -347,7 +344,7 @@ This enables Catalog discovery, Introspect from SQL and CSV, Mapping, sample-rec
 
 ## Cloud Data Platforms
 
-The `sql` datasource type uses SQLAlchemy, so any platform with a SQLAlchemy-compatible driver works with `introspect_sql` out of the box. Install the driver, set the connection string, and the Introspect Agent can read your data.
+The `sql` datasource type uses SQLAlchemy, so a platform works with `introspect_sql` when it has a SQLAlchemy driver that supports asynchronous connections. Install the driver, set the connection string, and the Introspect Agent can read your data.
 
 ### BigQuery
 
@@ -400,28 +397,7 @@ export SNOWFLAKE_WAREHOUSE="COMPUTE_WH"
 
 ### Databricks
 
-```bash
-pip install databricks-sql-connector sqlalchemy-databricks
-```
-
-```yaml
-datasources:
-  databricks_warehouse:
-    type: sql
-    connection_string: "databricks://token:${DATABRICKS_TOKEN}@${DATABRICKS_HOST}:443/${DATABRICKS_CATALOG}.${DATABRICKS_SCHEMA}?http_path=${DATABRICKS_HTTP_PATH}"
-```
-
-**Connection string format:** `databricks://token:<token>@<host>:443/<catalog>.<schema>?http_path=<http_path>`
-
-Set the environment variables:
-
-```bash
-export DATABRICKS_TOKEN="dapi..."                              # Personal access token
-export DATABRICKS_HOST="adb-1234567890.12.azuredatabricks.net" # Workspace URL (no https://)
-export DATABRICKS_CATALOG="main"
-export DATABRICKS_SCHEMA="default"
-export DATABRICKS_HTTP_PATH="/sql/1.0/warehouses/abc123"       # SQL warehouse HTTP path
-```
+Not supported as a datasource: its SQLAlchemy driver is not asynchronous, and SDC Agents needs one that is. Export the table to CSV and use a `csv` datasource.
 
 ### Driver Reference
 
@@ -430,11 +406,10 @@ export DATABRICKS_HTTP_PATH="/sql/1.0/warehouses/abc123"       # SQL warehouse H
 | PostgreSQL | `asyncpg` (included) | `postgresql+asyncpg://` |
 | MySQL | `aiomysql` | `mysql+aiomysql://` |
 | SQL Server | `aioodbc` | `mssql+aioodbc://` |
-| SQLite | (built-in) | `sqlite+aiosqlite://` |
+| SQLite | `aiosqlite` (included) | `sqlite+aiosqlite://` |
 | Snowflake | `snowflake-sqlalchemy` | `snowflake://` |
-| Databricks | `databricks-sql-connector`, `sqlalchemy-databricks` | `databricks://` |
 
-Every platform gets the statement check: one `SELECT` only. SQLite, PostgreSQL, MySQL and MariaDB also get a read-only connection. SQL Server, Snowflake, Databricks and other dialects have no session read-only setting, so they are refused unless the datasource sets `read_only_role: true`. That setting is your statement that the connection's role can only read; make sure it's true. Use a read-only role on every platform anyway.
+Every platform gets the statement check: one `SELECT` only. SQLite, PostgreSQL, MySQL and MariaDB also get a read-only connection. SQL Server, Snowflake and other dialects have no session read-only setting, so they are refused unless the datasource sets `read_only_role: true`. That setting is your statement that the connection's role can only read; make sure it's true. Use a read-only role on every platform anyway.
 
 ---
 

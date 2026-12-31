@@ -65,10 +65,10 @@ The Introspect Agent already handles SQL, CSV, JSON, and MongoDB. The strategic 
 | Integration | Path | Effort |
 |---|---|---|
 | **Snowflake** | Already supported via MCP Toolbox for Databases (SQLAlchemy + Snowflake connector) | Low — just a `connection_string` pointing at Snowflake |
-| **Databricks** | Via `databricks-mcp` as an external MCP server, or via SQLAlchemy + `databricks-sql-connector` | Medium — could work today with SQL datasource type if user provides a Databricks SQL connection string |
+| **Databricks** | Via `databricks-mcp` as an external MCP server | Not a datasource: its SQLAlchemy driver is not asynchronous. A CSV export works |
 | **BigQuery** | Via MCP Toolbox or SQLAlchemy + `google-cloud-bigquery` | Medium — same pattern |
 
-In practice, any platform that exposes a SQLAlchemy-compatible connection string **already works** with `introspect_sql` today. The gap is documentation and tested examples, not code.
+A platform works with `introspect_sql` when it has a SQLAlchemy driver that supports asynchronous connections.
 
 ### 4. The real moat is the SDC4 specification itself
 
@@ -86,7 +86,7 @@ SDC Agents is the only path from "enterprise data" to "SDC4-compliant semantic a
 
 ## Concrete Next Steps to Consider
 
-1. **Add Snowflake + Databricks connection examples** to `sdc-agents.example.yaml` and docs — show that `introspect_sql` works with their SQLAlchemy connectors today
+1. **Add a Snowflake connection example** to `sdc-agents.example.yaml` and docs
 2. **Document MCP coexistence** — show how a user configures SDC Agents MCP servers alongside Databricks/Snowflake MCP servers in Claude Desktop
 3. **Consider a `bigquery` datasource type** in Phase 5+ — BigQuery doesn't use SQLAlchemy natively, so it would need a dedicated tool (or leverage MCP Toolbox's `ToolboxToolset`)
 4. **Databricks Unity Catalog as a schema source** — future: could the Catalog Agent discover schemas not just from SDCStudio but from a Unity Catalog?
