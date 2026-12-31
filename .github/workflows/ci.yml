@@ -30,10 +30,10 @@ jobs:
         run: pip install -e ".[dev,bigquery]"
 
       - name: Lint with ruff
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ scripts/
 
       - name: Check formatting with black
-        run: black --check src/ tests/
+        run: black --check src/ tests/ scripts/
 
       - name: Run tests with coverage
         run: pytest --cov=sdc_agents --cov-report=xml --cov-report=term-missing
@@ -44,3 +44,33 @@ jobs:
         with:
           name: coverage-report
           path: coverage.xml
+
+  # What a user gets from `pip install sdc-agents`: the wheel and its own dependencies, none of the dev extra's.
+  clean-install:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Upgrade pip by hash (eMudhra/emSign CA compromise, October 2026)
+        # Older pip vendors a certifi that trusts the compromised emSign root; fetch the fix from a pinned hash.
+        run: python -m pip install "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
+
+      - name: Install the wheel alone
+        run: |
+          pip wheel --no-deps -w dist .
+          pip install dist/*.whl
+
+      - name: Read a SQLite and a PostgreSQL database
+        env:
+          CHECK_POSTGRES: postgresql+asyncpg://postgres:test@localhost:5432/postgres
+        run: python scripts/check_clean_install.py

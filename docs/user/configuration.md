@@ -430,7 +430,7 @@ export DATABRICKS_HTTP_PATH="/sql/1.0/warehouses/abc123"       # SQL warehouse H
 | PostgreSQL | `asyncpg` (included) | `postgresql+asyncpg://` |
 | MySQL | `aiomysql` | `mysql+aiomysql://` |
 | SQL Server | `aioodbc` | `mssql+aioodbc://` |
-| SQLite | (built-in) | `sqlite+aiosqlite://` |
+| SQLite | `aiosqlite` (included) | `sqlite+aiosqlite://` |
 | Snowflake | `snowflake-sqlalchemy` | `snowflake://` |
 | Databricks | `databricks-sql-connector`, `sqlalchemy-databricks` | `databricks://` |
 

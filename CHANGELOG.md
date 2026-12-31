@@ -14,6 +14,12 @@ aligned with SDC Generation 4.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **PostgreSQL and SQLite datasources work after a plain `pip install sdc-agents`**, and in the container image. The
+  documentation said their drivers, `asyncpg` and `aiosqlite`, were included, but they had to be installed separately.
+
 ## [4.12.0] - 2026-12-31
 
 Links to your own ontology: new components take the terms you made in OntoDraft. Stated links need SDCStudio 4.37.33 or
