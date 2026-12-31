@@ -65,6 +65,8 @@ def test_server_json_matches_the_version_and_the_toolsets():
     assert package["identifier"] == "sdc-agents" and package["version"] == version
     choices = package["packageArguments"][1]["choices"]
     assert choices == sorted(TOOLSETS)
+    # The registry reads this line in the package's description to know who owns the name.
+    assert f"mcp-name: {server['name']}" in (PYPROJECT.parent / "README.md").read_text()
 
 
 def test_the_manifests_ship_in_the_wheel():

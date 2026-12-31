@@ -24,7 +24,7 @@ import httpx
 
 from sdc_agents import __version__
 from sdc_agents.common.config import ModelConfig, SDCAgentsConfig
-from sdc_agents.manifest import TOOLSETS
+from sdc_agents.manifest import REMOVED, TOOLSETS
 from sdc_agents.mcp_server import MCP_PROTOCOL_VERSION
 
 #: Tools that spend credits or publish (a published component never changes): the runner asks
@@ -264,6 +264,9 @@ def server_command(config_path: str, toolset: str) -> list[str]:
 def start_clients(config: SDCAgentsConfig, config_path: str) -> list[ToolsetClient]:
     """Start the configured toolset servers; their stderr goes to a log in the cache."""
     unknown = [t for t in config.runner.toolsets if t not in TOOLSETS]
+    for name in unknown:
+        if name in REMOVED:
+            raise RunnerError(f"runner.toolsets names '{name}'. {REMOVED[name]}")
     if unknown:
         raise RunnerError(
             f"runner.toolsets names unknown toolsets: {', '.join(unknown)}. "

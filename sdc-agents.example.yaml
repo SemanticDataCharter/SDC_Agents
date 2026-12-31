@@ -76,13 +76,6 @@ knowledge:
 #   file: "./shop.ttl"                 # attach the same ontology to your project in SDCStudio
 #   column_map: "./shop-columns.csv"   # which term each database column means
 
-# Vocabulary: deprecated, goes away in 4.13.0; OntoDraft replaces it (optional)
-# vocabulary:
-#   auto_ontology:
-#     base_url: "http://localhost:3000"
-#     api_key: "${AUTO_ONTOLOGY_TOKEN}"
-#   namespace: "https://data.example.org/vocab/"   # one you control; fixed once IRIs are minted
-
 # The runner (sdc-agents run), for use without an MCP client (optional)
 # model:
 #   base_url: "http://localhost:11434/v1"   # any OpenAI-compatible endpoint

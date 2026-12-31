@@ -183,27 +183,6 @@ ontology:
 
 A changed file is read again at the next call; there is no need to restart the server.
 
-### `vocabulary`
-
-**Deprecated: goes away in 4.13.0.** [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft) replaces it. The Vocabulary toolset: which NVIDIA Auto Ontology deployment it reads, and the namespace its IRIs are minted under.
-
-| Field | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `auto_ontology.base_url` | str | For the toolset | — | The Auto Ontology deployment's web address; the API is under `/api` |
-| `auto_ontology.api_key` | str | For the toolset | — | An Auto Ontology API token (`auto_ontology_...`, made under the user menu, API Tokens), sent as `x-api-key`. Its owner needs catalog read, and model export to tell placeholder terms apart |
-| `auto_ontology.timeout_seconds` | float | No | `30` | Per request |
-| `namespace` | str | To include terms | `null` | An absolute `http(s)` IRI you control, ending in `/` or `#`, not under `semanticdatacharter.com` or `axius-sdc.com`. Fixed once an IRI is minted |
-| `language` | str | No | `en` | Language tag of labels and definitions |
-| `title` | str | No | `Vocabulary` | The concept scheme's title |
-
-```yaml
-vocabulary:
-  auto_ontology:
-    base_url: "http://localhost:3000"
-    api_key: "${AUTO_ONTOLOGY_TOKEN}"
-  namespace: "https://data.example.org/vocab/"
-```
-
 ### `model` and `runner`
 
 The optional runner, `sdc-agents run`, for a site with no MCP client. No toolset reads these. Tool results, sample values from introspection among them, go to the model endpoint: use one you trust with that data.
@@ -219,7 +198,7 @@ The optional runner, `sdc-agents run`, for a site with no MCP client. No toolset
 | `runner.max_steps` | int | No | `30` | Model calls per request before the runner stops |
 | `runner.confirm_spend` | bool | No | `true` | Ask at the terminal before `assemble_model` (the question says whether it publishes or makes a draft) or `settle_instance`, billed or not; with no terminal the call is refused |
 
-Keys of removed features still load and are ignored: `vertex_ai_search` (removed in 4.10.0) and `sdcstudio.toolbox_url` (4.9.0).
+Keys of removed features still load and are ignored, and their environment variables need not be set: `vocabulary` (removed in 4.13.0), `vertex_ai_search` (4.10.0) and `sdcstudio.toolbox_url` (4.9.0).
 
 ### `datasources`
 

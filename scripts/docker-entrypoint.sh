@@ -20,6 +20,6 @@ else
     echo "    docker run -v ./config.yaml:/home/sdc/sdc-agents.yaml:ro IMAGE info"
     echo "    docker run -v ./config.yaml:/home/sdc/sdc-agents.yaml:ro IMAGE validate-config"
     echo ""
-    echo "Toolsets: assembly, catalog, distribution, generator, introspect, knowledge, mapping, validation, vocabulary"
+    echo "Toolsets: assembly, catalog, distribution, generator, introspect, knowledge, mapping, validation"
     exit 1
 fi

@@ -195,3 +195,15 @@ def test_destination_filesystem_config():
     assert dest.type == "filesystem"
     assert dest.path == "./archive/{ct_id}/{instance_id}/"
     assert dest.create_directories is True
+
+
+def test_a_leftover_setting_of_a_removed_feature_needs_no_variable(tmp_path, monkeypatch):
+    """Its token may be long gone; that must not stop every toolset."""
+    monkeypatch.delenv("GONE_TOKEN", raising=False)
+    config = tmp_path / "sdc-agents.yaml"
+    config.write_text(
+        "vocabulary:\n  auto_ontology: {base_url: 'http://x', api_key: '${GONE_TOKEN}'}\n"
+        "vertex_ai_search: {key: '${GONE_TOKEN}'}\n"
+        "sdcstudio: {toolbox_url: '${GONE_TOKEN}', base_url: 'https://studio.test'}\n"
+    )
+    assert load_config(config).sdcstudio.base_url == "https://studio.test"
