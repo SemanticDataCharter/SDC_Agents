@@ -14,7 +14,7 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.12.0] - 2026-12-31
 
 Links to your own ontology: new components take the terms you made in OntoDraft. Stated links need SDCStudio 4.37.33 or
 later; everything else works as before. The manifests of Assembly and Vocabulary changed, and so did their hashes.
