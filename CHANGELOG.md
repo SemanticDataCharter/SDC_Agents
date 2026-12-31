@@ -14,11 +14,17 @@ aligned with SDC Generation 4.
 
 ---
 
-## [Unreleased]
+## [4.12.1] - 2026-12-31
+
+Database drivers. No tool or manifest changed.
 
 ### Fixed
 - **PostgreSQL and SQLite datasources work after a plain `pip install sdc-agents`**, and in the container image. The
   documentation said their drivers, `asyncpg` and `aiosqlite`, were included, but they had to be installed separately.
+
+### Removed
+- The instructions for a Databricks datasource. They could not work: its SQLAlchemy driver is not asynchronous. Export
+  the table to CSV instead.
 
 ## [4.12.0] - 2026-12-31
 
