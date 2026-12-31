@@ -287,7 +287,7 @@ Cache root  : .sdc-cache
 Output dir  : ./output
 Audit path  : .sdc-cache/audit.jsonl
 
-Toolsets (9), each served with 'sdc-agents serve <toolset>':
+Toolsets (8), each served with 'sdc-agents serve <toolset>':
   assembly         8 tools
   catalog          7 tools
   distribution     2 tools
@@ -296,7 +296,6 @@ Toolsets (9), each served with 'sdc-agents serve <toolset>':
   knowledge        3 tools
   mapping          3 tools
   validation       3 tools
-  vocabulary       5 tools
 
 Datasources (2):
   patient_csv          type=csv

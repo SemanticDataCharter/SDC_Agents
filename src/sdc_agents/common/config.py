@@ -137,60 +137,6 @@ class KnowledgeConfig(BaseModel):
     sources: Dict[str, KnowledgeSourceConfig] = Field(default_factory=dict)
 
 
-_RESERVED_NAMESPACE_HOSTS = ("semanticdatacharter.com", "axius-sdc.com")
-_IRI_FORBIDDEN = re.compile(r'[\x00-\x20<>"{}|^`\\]')
-_LANGUAGE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
-
-
-def check_namespace(namespace: str) -> str:
-    """A vocabulary namespace the user controls: absolute http(s), ending in / or #."""
-    from urllib.parse import urlsplit
-
-    parts = urlsplit(namespace)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError(f"vocabulary.namespace must be an absolute http(s) IRI: {namespace!r}")
-    if not namespace.endswith(("/", "#")):
-        raise ValueError(f"vocabulary.namespace must end with / or #: {namespace!r}")
-    if _IRI_FORBIDDEN.search(namespace):
-        raise ValueError(f"vocabulary.namespace has a character an IRI cannot hold: {namespace!r}")
-    host = parts.hostname.lower()
-    for reserved in _RESERVED_NAMESPACE_HOSTS:
-        if host == reserved or host.endswith("." + reserved):
-            raise ValueError(
-                f"vocabulary.namespace must be one you control, not under {reserved}: "
-                f"{namespace!r}"
-            )
-    return namespace
-
-
-class AutoOntologyConfig(BaseModel):
-    """Where the Vocabulary toolset reads certified terms: an NVIDIA Auto Ontology deployment."""
-
-    base_url: str  # the deployment's web address; the API is under <base_url>/api
-    api_key: str  # an Auto Ontology API token (auto_ontology_...), sent as x-api-key
-    timeout_seconds: float = 30.0
-
-
-class VocabularyConfig(BaseModel):
-    """The vocabulary built from certified Auto Ontology terms."""
-
-    auto_ontology: Optional[AutoOntologyConfig] = None
-    #: The namespace your IRIs are minted under; one you control. Fixed once an IRI is minted.
-    namespace: Optional[str] = None
-    #: The language tag of the labels and definitions.
-    language: str = "en"
-    #: The concept scheme's title.
-    title: str = "Vocabulary"
-
-    @model_validator(mode="after")
-    def _check(self) -> "VocabularyConfig":
-        if self.namespace is not None:
-            check_namespace(self.namespace)
-        if not _LANGUAGE.fullmatch(self.language):
-            raise ValueError(f"vocabulary.language must be a language tag: {self.language!r}")
-        return self
-
-
 class OntologySourceConfig(BaseModel):
     """Which database and schema of the column map a datasource is."""
 
@@ -249,8 +195,8 @@ class SDCAgentsConfig(BaseModel):
     """Top-level configuration for SDC Agents.
 
     Keys this release does not know are ignored, so a file written for an earlier release
-    still loads: ``vertex_ai_search`` (the Semantic Discovery Agent, removed in 4.10.0) and
-    ``sdcstudio.toolbox_url`` (the toolbox extra, removed in 4.9.0).
+    still loads: ``vocabulary`` (removed in 4.13.0), ``vertex_ai_search`` (the Semantic Discovery
+    Agent, removed in 4.10.0) and ``sdcstudio.toolbox_url`` (the toolbox extra, removed in 4.9.0).
     """
 
     sdcstudio: SDCStudioConfig = Field(default_factory=SDCStudioConfig)
@@ -260,10 +206,19 @@ class SDCAgentsConfig(BaseModel):
     output: OutputConfig = Field(default_factory=OutputConfig)
     destinations: Dict[str, DestinationConfig] = Field(default_factory=dict)
     knowledge: KnowledgeConfig = Field(default_factory=KnowledgeConfig)
-    vocabulary: VocabularyConfig = Field(default_factory=VocabularyConfig)
     ontology: OntologyConfig = Field(default_factory=OntologyConfig)
     model: Optional[ModelConfig] = None
     runner: RunnerConfig = Field(default_factory=RunnerConfig)
+
+
+def _drop_removed(data: object) -> None:
+    """Leave out the keys of removed features, whose environment variables may be gone too."""
+    if not isinstance(data, dict):
+        return
+    data.pop("vocabulary", None)
+    data.pop("vertex_ai_search", None)
+    if isinstance(data.get("sdcstudio"), dict):
+        data["sdcstudio"].pop("toolbox_url", None)
 
 
 def load_config(path: str | Path) -> SDCAgentsConfig:
@@ -284,5 +239,6 @@ def load_config(path: str | Path) -> SDCAgentsConfig:
     """
     raw = Path(path).read_text()
     data = yaml.safe_load(raw)
+    _drop_removed(data)
     substituted = _walk_and_substitute(data)
     return SDCAgentsConfig.model_validate(substituted)

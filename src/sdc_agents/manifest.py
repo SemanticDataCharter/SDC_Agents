@@ -26,13 +26,31 @@ TOOLSETS: dict[str, tuple[str, str]] = {
     "knowledge": ("sdc_agents.toolsets.knowledge", "KnowledgeToolset"),
     "mapping": ("sdc_agents.toolsets.mapping", "MappingToolset"),
     "validation": ("sdc_agents.toolsets.validation", "ValidationToolset"),
-    "vocabulary": ("sdc_agents.toolsets.vocabulary", "VocabularyToolset"),
 }
+
+#: Toolsets that are gone, and what to tell someone who still asks for one.
+REMOVED: dict[str, str] = {
+    "vocabulary": (
+        "The Vocabulary toolset was removed in 4.13.0. OntoDraft replaces it: it reads Auto "
+        "Ontology itself and can keep the addresses you made here. Keep the file "
+        "vocabulary/registry.json in your cache folder (.sdc-cache unless you changed it): it is "
+        "the only record of them. How to move: "
+        "https://github.com/SemanticDataCharter/OntoDraft/blob/main/docs/auto-ontology.md"
+        "#if-you-made-a-vocabulary-with-sdc_agents"
+    ),
+}
+
+
+def unknown_toolset(toolset: str) -> str:
+    """Why there is no such toolset, for the person who named it."""
+    if toolset in REMOVED:
+        return REMOVED[toolset]
+    return f"Unknown toolset '{toolset}'. Valid: {', '.join(sorted(TOOLSETS))}"
 
 
 def _check(toolset: str) -> None:
     if toolset not in TOOLSETS:
-        raise KeyError(f"Unknown toolset '{toolset}'. Valid: {', '.join(sorted(TOOLSETS))}")
+        raise KeyError(unknown_toolset(toolset))
 
 
 @lru_cache(maxsize=None)

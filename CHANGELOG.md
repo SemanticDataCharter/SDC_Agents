@@ -14,6 +14,25 @@ aligned with SDC Generation 4.
 
 ---
 
+## [4.13.0] - 2026-12-31
+
+The Vocabulary toolset is gone; OntoDraft replaces it. The other eight toolsets and their manifests are unchanged.
+
+### Removed
+- **The Vocabulary toolset**: its MCP server, the `sdc-agents vocabulary` commands and the `vocabulary` settings.
+  [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft) reads Auto Ontology itself and can keep the addresses
+  you made. **Keep `.sdc-cache/vocabulary/registry.json`**, the only record of them; nothing here reads or deletes it.
+  The old commands say how to [move](https://github.com/SemanticDataCharter/OntoDraft/blob/main/docs/auto-ontology.md#if-you-made-a-vocabulary-with-sdc_agents).
+  What is different there: it is a web application that runs in containers, with no command line or MCP server for
+  this; it asks again before a term tagged as personal data leaves; and it writes labels without a language tag. If you
+  are not ready to move, stay on 4.12.1.
+
+### Added
+- SDC Agents is listed in the MCP registry, as `io.github.SemanticDataCharter/sdc-agents`.
+
+### Fixed
+- Settings left over from a removed feature no longer stop every command when their environment variable is not set.
+
 ## [4.12.1] - 2026-12-31
 
 Database drivers. No tool or manifest changed.

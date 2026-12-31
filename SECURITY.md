@@ -32,7 +32,7 @@ Security-conscious and sovereign deployments should pin **`sdc-agents>=4.4.0`**.
 
 ### Agent Isolation
 
-SDC Agents enforces strict isolation between its nine toolsets. Each is served as its own MCP server process with a narrowly scoped set of tools and only its own credentials:
+SDC Agents enforces strict isolation between its eight toolsets. Each is served as its own MCP server process with a narrowly scoped set of tools and only its own credentials:
 
 | Agent | Network Access | Datasource Access | File Writes |
 |---|---|---|---|
@@ -44,7 +44,6 @@ SDC Agents enforces strict isolation between its nine toolsets. Each is served a
 | Distribution | Configured destinations only (dev triplestore) | None | None locally; writes to configured destinations |
 | Knowledge | None | Read-only (configured knowledge files) | `.sdc-cache/knowledge/` (vector store) |
 | Assembly | HTTPS to SDCStudio Assembly API and catalog (token auth) | None | None |
-| Vocabulary | The configured NVIDIA Auto Ontology deployment only (token auth) | None | `.sdc-cache/vocabulary/` (no sample values) |
 
 **Critical invariant**: No agent has both datasource access and network access. The Introspect Agent reads customer data but cannot make network calls. The Validation and Assembly Agents make API calls but cannot read customer datasources.
 

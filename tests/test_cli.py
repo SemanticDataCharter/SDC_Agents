@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from sdc_agents.cli import main
@@ -159,7 +160,7 @@ def test_info_loads_config():
     assert "knowledge" in result.output
     assert "assembly" in result.output
     assert "test_triplestore" in result.output or "test_archive" in result.output
-    assert "Toolsets (9)" in result.output
+    assert "Toolsets (8)" in result.output
     assert "distribution     2 tools" in result.output
 
 
@@ -186,10 +187,36 @@ def test_validate_config_invalid_yaml(tmp_path):
     assert "Error" in result.output
 
 
-def test_the_vocabulary_commands_say_they_are_deprecated(tmp_path):
-    """On standard error, so that the JSON on standard output stays readable by a program."""
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["vocabulary"],
+        ["vocabulary", "list", "--show", "all"],
+        ["vocabulary", "rebind", "https://data.test/a", "t1"],
+        ["vocabulary", "--help"],
+        ["serve", "vocabulary"],
+        ["manifest", "vocabulary"],
+        ["run", "hello"],
+    ],
+)
+def test_the_removed_vocabulary_toolset_says_where_it_went(tmp_path, command):
+    """And its files, the only record of the addresses it gave out, are left alone."""
+    kept = tmp_path / "cache" / "vocabulary" / "registry.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text('{"entries": {}}')
     config = tmp_path / "sdc-agents.yaml"
-    config.write_text(f"cache:\n  root: {tmp_path / 'cache'}\naudit:\n  path: {tmp_path / 'a'}\n")
-    result = CliRunner().invoke(main, ["--config", str(config), "vocabulary", "list"])
-    assert "deprecated" in result.stderr and "registry.json" in result.stderr
-    assert "deprecated" not in result.stdout
+    config.write_text(
+        f"cache: {{root: '{tmp_path / 'cache'}'}}\naudit: {{path: '{tmp_path / 'a'}'}}\n"
+        "vocabulary: {auto_ontology: {base_url: 'http://x', api_key: '${GONE_TOKEN}'}}\n"
+        "runner: {toolsets: [catalog, vocabulary]}\n"
+        "model: {base_url: 'http://localhost:1/v1', name: none}\n"
+    )
+    result = CliRunner().invoke(main, ["--config", str(config), *command])
+    assert result.exit_code == 1
+    assert "OntoDraft" in result.stderr and "registry.json" in result.stderr
+    assert result.stdout == ""
+    assert [p for p in kept.parent.iterdir()] == [kept] and kept.read_text() == '{"entries": {}}'
+
+
+def test_the_removed_toolset_is_not_offered():
+    assert "vocabulary" not in CliRunner().invoke(main, ["--help"]).output.lower()

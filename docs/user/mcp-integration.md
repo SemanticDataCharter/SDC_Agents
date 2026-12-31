@@ -1,8 +1,8 @@
 # MCP Integration
 
-Each of the nine SDC Agents toolsets is served as its own [MCP](https://modelcontextprotocol.io/) stdio server: `sdc-agents serve <toolset>`. The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, and needs no agent framework or MCP SDK. Its tools, their input schemas and descriptions, and the server's instructions come from the toolset's manifest, which `sdc-agents manifest <toolset>` prints with its SHA-256.
+Each of the eight SDC Agents toolsets is served as its own [MCP](https://modelcontextprotocol.io/) stdio server: `sdc-agents serve <toolset>`. The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, and needs no agent framework or MCP SDK. Its tools, their input schemas and descriptions, and the server's instructions come from the toolset's manifest, which `sdc-agents manifest <toolset>` prints with its SHA-256.
 
-The toolsets: `assembly`, `catalog`, `distribution`, `generator`, `introspect`, `knowledge`, `mapping`, `validation`, `vocabulary`. No toolset calls a model; the agent is your MCP client and the model it uses.
+The toolsets: `assembly`, `catalog`, `distribution`, `generator`, `introspect`, `knowledge`, `mapping`, `validation`. No toolset calls a model; the agent is your MCP client and the model it uses.
 
 > **Changed in 4.9.0 and 4.10.0.** The command was `sdc-agents serve --mcp <agent>`; 4.9.0 made that an alias, and 4.10.0 removed it. 4.10.0 also removed the Google ADK agent factories and the Semantic Discovery Agent; an ADK agent connects to these servers as an MCP client ([Google ADK](#google-adk)).
 >
@@ -233,7 +233,6 @@ When you connect an MCP server, the client sees only that agent's tools:
 | `sdc-distribution` | `bootstrap_triplestore`, `list_destinations` |
 | `sdc-knowledge` | `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` |
 | `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `find_terms`, `suggest_terms`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` |
-| `sdc-vocabulary` (deprecated) | `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` |
 
 For full tool documentation, see the [Agent & Tool Reference](tool-reference.md).
 
