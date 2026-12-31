@@ -164,9 +164,31 @@ knowledge:
       path: "/data/ontologies/domain.ttl"
 ```
 
+### `ontology`
+
+Your own ontology, for the links of new components (see [Workflow 1c](workflows.md#workflow-1c-link-new-components-to-your-own-ontology)). Only the Assembly toolset reads the files. It never changes them, and never sends them to SDCStudio, which gets only the address of a term, on the component it is put on. When a column's term is unclear, your assistant is shown the database and schema names it could be in.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `file` | str | For `find_terms` and the column map | `null` | The ontology, Turtle (`.ttl`) or N-Triples (`.nt`), up to 10 MB. Attach the same ontology to the project in SDCStudio, which refuses a link to a term it does not hold |
+| `column_map` | str | No | `null` | The CSV file from OntoDraft that says which term each database column means. It names your databases, schemas and tables, so keep it out of shared folders. Needs `file` |
+| `sources` | dict | No | `{}` | By datasource name, the `database` and `schema` it is in the column map. Needed only when two of them have a table and column of the same name with different terms |
+
+```yaml
+ontology:
+  file: "./shop.ttl"
+  column_map: "./shop-columns.csv"
+  sources:
+    warehouse:
+      database: "shop"
+      schema: "public"
+```
+
+A changed file is read again at the next call; there is no need to restart the server.
+
 ### `vocabulary`
 
-The Vocabulary toolset: which NVIDIA Auto Ontology deployment it reads, and the namespace its IRIs are minted under.
+**Deprecated: goes away in 4.13.0.** [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft) replaces it. The Vocabulary toolset: which NVIDIA Auto Ontology deployment it reads, and the namespace its IRIs are minted under.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|

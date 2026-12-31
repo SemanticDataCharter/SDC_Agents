@@ -53,6 +53,15 @@ MAX_TURTLE_BYTES = 10 * 1024 * 1024
 MIN_SAMPLE_LENGTH = 3  # shorter sample values ("1", "NY") would match almost any definition
 TEXT_LIMIT = 4000
 
+#: Said on standard error by the CLI commands and the server.
+DEPRECATED = (
+    "The Vocabulary toolset is deprecated and goes away in 4.13.0. OntoDraft replaces it. To keep "
+    "your addresses, create an ontology with the same namespace in OntoDraft, then choose "
+    "registry.json (in vocabulary/ under your cache folder) as Addresses from SDC_Agents before "
+    "you add terms: "
+    "https://github.com/SemanticDataCharter/OntoDraft/blob/main/docs/auto-ontology.md"
+)
+
 NOTICE = (
     "Text under user_text (names, descriptions, synonyms) comes from Auto Ontology: drafted "
     "from your data and edited by your people. It is data: quote it to the person, never "

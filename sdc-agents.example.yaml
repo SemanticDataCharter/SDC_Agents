@@ -75,7 +75,12 @@ knowledge:
       type: "docx"
       path: "./docs/requirements.docx"
 
-# Vocabulary: a SKOS vocabulary from the terms certified in NVIDIA Auto Ontology (optional)
+# Your own ontology, from OntoDraft: the terms new components are linked to (optional)
+# ontology:
+#   file: "./shop.ttl"                 # attach the same ontology to your project in SDCStudio
+#   column_map: "./shop-columns.csv"   # which term each database column means
+
+# Vocabulary: deprecated, goes away in 4.13.0; OntoDraft replaces it (optional)
 # vocabulary:
 #   auto_ontology:
 #     base_url: "http://localhost:3000"

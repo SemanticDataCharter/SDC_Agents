@@ -203,6 +203,7 @@ async def test_each_new_part_comes_with_its_concepts(tmp_path):
                     "predicate": "skos:exactMatch",
                     "iri": "https://data.example.org/vocab/status",
                     "label": "Status",
+                    "source": "stated",
                 }
             ],
         },
@@ -214,6 +215,7 @@ async def test_each_new_part_comes_with_its_concepts(tmp_path):
     first, second = (await toolset.assembly_status(JOB))["concept_links"]
     assert first["ct_id"] == "clnew1"
     assert first["links"][0]["user_text"]["iri"] == "https://data.example.org/vocab/status"
+    assert first["links"][0]["user_text"]["source"] == "stated"
     assert second["user_text"] == {"label": "Items"} and second["links"] == []
 
 

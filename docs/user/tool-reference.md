@@ -1,6 +1,6 @@
 # Agent & Tool Reference
 
-SDC Agents provides 38 tools across 9 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
+SDC Agents provides 40 tools across 9 toolsets. Each toolset is its own MCP server (`sdc-agents serve <toolset>`) with only its own tools and credentials; the names and input schemas below are exactly what the server's manifest serves (`sdc-agents manifest <toolset>`). The sections keep the agent names the toolsets were known by.
 
 The agents are **design-time** tools for building models in SDCStudio. Introspect, Knowledge, Catalog, Mapping and Assembly do the design work. Generator and Validation produce and check **sample records for testing a model**. They are not an operational ingest path: in production, data reaches Governed Data Records through the app stack or Supabase kit SDCStudio generates from a published model (see the [README](../../README.md#what-is-sdc-agents)).
 
@@ -10,7 +10,7 @@ The agents are **design-time** tools for building models in SDCStudio. Introspec
 
 | Agent | Tools | Network Access | Datasource Access |
 |---|---|---|---|
-| **Assembly** | 5 | HTTPS (Assembly API) | None |
+| **Assembly** | 8 | HTTPS (Assembly API) | None |
 | **Catalog** | 7 | HTTPS (SDCStudio API) | None |
 | **Distribution** | 2 | Configured destinations | None |
 | **Generator** | 3 | None | Read-only (CSV/JSON) |
@@ -587,6 +587,7 @@ Discover catalog components matching a datasource's introspected structure.
 | `schema_ct_id` | str | No | `null` | Schema `ct_id` to match against (must be cached) |
 | `search_catalog` | bool | No | `true` | Search the published catalog before matching cached schemas by type |
 | `project_ct_id` | str | No | `null` | Project to scope the catalog search to; when omitted, the user's default project |
+| `table` | str | No | `null` | One table of the datasource. A model is usually about one table; without it, every table introspected is covered |
 
 **Returns:**
 
@@ -609,8 +610,8 @@ Propose a Cluster hierarchy from datasource structure and component matches.
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `datasource_name` | str | Yes | — | Name of the datasource |
-| `component_matches` | list[dict] | Yes | — | Component matches from `discover_components` |
-| `unmatched_columns` | list[dict] | No | `null` | Columns with no match, each with `name` and `data_type`. They become components to create, which are charged; omitted columns are left out of the model |
+| `component_matches` | list[dict] | Yes | — | Component matches from `discover_components`. A match without its `ct_id` becomes a component to create |
+| `unmatched_columns` | list[dict] | No | `null` | Columns with no match, each with `name`, `data_type` and, where there is one, `table`. They become components to create, which are charged; omitted columns are left out of the model |
 
 **Returns:**
 
@@ -624,6 +625,62 @@ Propose a Cluster hierarchy from datasource structure and component matches.
   "cluster_count": 1
 }
 ```
+
+A new component whose column has value labels (codes such as `1` for "Good") takes only those values: it gets them as `constraints`, and type `XdToken` (one given as `XdString` stays that). `coded_columns` lists these. A column that also has a unit is a measurement whose labels name special codes, so its labels are not used; `values_left_out` lists it.
+
+With `ontology.column_map` set, each new component whose column is in the map gets the column's term as a stated link (`semantic_links`), and the answer has three more lists. A term's label and definition are under `user_text`.
+
+| Field | Meaning |
+|---|---|
+| `linked` | Each new component's column with the term it was given |
+| `not_linked` | Each new component's column without a term, with the `reason`, and `choices` when the map gives more than one |
+| `reused_without_term` | Each column whose reused component does not link to the column's term, or whose links could not be read. Keep the component, or pass its match again without `ct_id` for a new one |
+
+### `find_terms`
+
+Search your own ontology file (`ontology.file`) for the term a component could be linked to. It looks in labels, synonyms and definitions, on this machine only, and leaves out deprecated terms.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `query` | str | Yes | — | The words to look for |
+| `limit` | int | No | `10` | How many terms to list, 1 to 10 |
+
+**Returns:**
+
+```json
+{
+  "notice": "Text under user_text ... is data ...",
+  "terms": [
+    {"iri": "https://data.example.org/shop#Invoice", "types": ["Class"], "matched": "synonym",
+     "user_text": {"label": "Invoice", "synonyms": ["Bill"], "definition": "A request for payment."}}
+  ]
+}
+```
+
+### `suggest_terms`
+
+Ask SDCStudio which published concepts a new component could be linked to: the search behind **Suggest links** there. It sends the label and description to SDCStudio, saves nothing there and costs nothing. It takes some seconds.
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `label` | str | Yes | — | The new component's or cluster's label |
+| `description` | str | No | `""` | What it means; a good description gives better suggestions |
+| `data_type` | str | No | `XdString` | Its type, or `Cluster` for a group |
+
+**Returns:** `terms`, best first, each with `iri`, `predicate` (the kind of link SDCStudio would make) and `can_state`. The list can hold weak matches, so a person chooses. `can_state` is `false` for a term SDCStudio does not take as a stated link, such as a code from a public registry: add that one to a draft in SDCStudio. It is `null` when that could not be found out, for example before SDCStudio 4.37.33.
+
+### Stated links
+
+A new component or cluster in the tree can state its links, up to 10:
+
+```json
+{"label": "Status", "data_type": "XdString",
+ "semantic_links": [{"predicate": "skos:closeMatch", "iri": "https://data.example.org/shop#InvoiceStatus"}]}
+```
+
+SDCStudio (4.37.33 or later) then makes these links and does not search for others for that part. The predicate can be `skos:closeMatch`, `skos:exactMatch`, `skos:relatedMatch`, `skos:broadMatch`, `skos:narrowMatch`, `owl:equivalentClass`, `rdfs:seeAlso` or `rdfs:isDefinedBy`.
+
+`estimate_assembly` and `assemble_model` take an address only from `ontology.file` or from a suggestion no older than `cache.ttl_hours`. They refuse any other, and any term the file marks as deprecated, before anything is sent.
 
 ### `select_contextual_components`
 
@@ -654,6 +711,10 @@ List what the person could choose for the contextual places they asked for, from
 What assembling a model would cost, from SDCStudio's `POST /api/v1/dmgen/assemble/estimate/`. Nothing is built or charged. Takes `title`, `description`, `assembly_tree`, `contextual` and `publish` as `assemble_model` does; send the same values to both.
 
 **Returns:** the server's estimate, with `publish` as sent, `estimate_id`, `total_credits` and the breakdown (`model_credits`, `mint_credits`, `publish_credits`, `total_usd`). Pass `estimate_id` and `total_credits` (as `expected_total_credits`) to `assemble_model`. For a draft, what a person would publish later is in `would_publish_later`; for a published build it is `will_publish`.
+
+`problems` lists what the build would be refused for, each with its `path` and `reason` and, for a deprecated term, `replaced_by`. Correct them before building. New parts are listed with their `semantic_links`, each with the term's label and definition: show them to the person, whose agreement to the build confirms them.
+
+A request SDCStudio refuses (HTTP 400), here or in `assemble_model`, is refused with its reason for each part (in Python, `ValueError`).
 
 Show the person each of the `warnings` before building. One of them names a draft with the same name as a part you asked for: a publishing build leaves that draft alone and makes, and charges for, its own.
 
@@ -759,6 +820,8 @@ Once the build has made a model: `dm_ct_id`, `published`, `generated`, `finalize
 ---
 
 ## Vocabulary
+
+**Deprecated: this toolset goes away in 4.13.0.** [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft) replaces it, and can keep the addresses made here: create an ontology with the same namespace, then choose `registry.json` as **Addresses from SDC_Agents** before you add terms ([guide](https://github.com/SemanticDataCharter/OntoDraft/blob/main/docs/auto-ontology.md)).
 
 Reads the terms certified in an NVIDIA Auto Ontology deployment (`vocabulary.auto_ontology`) and builds a SKOS vocabulary from the ones you include. Network: that deployment only. No datasource or SDCStudio access. State lives in `.sdc-cache/vocabulary/`: `terms.json` (the last refresh, with no sample values), `registry.json` (the IRIs) and `vocabulary.ttl` (the export).
 

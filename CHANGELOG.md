@@ -16,7 +16,27 @@ aligned with SDC Generation 4.
 
 ## [Unreleased]
 
+Links to your own ontology: new components take the terms you made in OntoDraft. Stated links need SDCStudio 4.37.33 or
+later; everything else works as before. The manifests of Assembly and Vocabulary changed, and so did their hashes.
+
+### Added
+- **Your own ontology and column map**, under `ontology` in the configuration. `propose_cluster_hierarchy` gives each
+  new component its column's term, and lists the columns without one, with the reason, and the reused components that do
+  not link to their column's term. Neither file is sent to SDCStudio.
+- `find_terms` searches your ontology file. `suggest_terms` asks SDCStudio for published concepts, and says which of
+  them can be stated in a build.
+- A new component or cluster in the tree takes `semantic_links`. `estimate_assembly` and `assemble_model` refuse an
+  address that came from neither your ontology file nor a suggestion, before anything is sent.
+- `discover_components` takes `table`, for one table of a datasource, and says which table each column is in.
+
+### Deprecated
+- **The Vocabulary toolset goes away in 4.13.0.** OntoDraft replaces it and can keep your addresses: create an ontology
+  with the same namespace, then choose `registry.json` as Addresses from SDC_Agents before you add terms.
+
 ### Changed
+- **A column with value labels becomes a component that takes only those values**, of type `XdToken`.
+  A column that also has a unit stays a number, and its labels are listed as left out.
+- `rdflib` is now installed with the package.
 - **A model gets only the contextual parts the person asked for.** The subject, provider, audit, attestation,
   participation, protocol, workflow and access control are all optional. `select_contextual_components` picked the
   first component in the library for every one of them. It now takes `places`, those the person named, and lists up to
@@ -24,6 +44,10 @@ aligned with SDC Generation 4.
   nothing, and `contextual` in the answer are gone. The server's instructions tell an assistant never to add one unasked.
 
 ### Fixed
+- Two tables with a column of the same name: a match for one hid the other, which was then left out of the model.
+- A column with value labels made SDCStudio refuse the whole build.
+- When SDCStudio refuses an estimate or a build, the error gives its reason for each part. Before, it gave only the
+  status code, and the Assembly instructions did not mention the estimate's `problems`.
 - `contextual` takes a choice as the tool lists it, and an empty place is left out. SDCStudio refused both. A name that
   is not a contextual place is refused before anything is sent; SDCStudio ignored it.
 

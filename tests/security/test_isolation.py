@@ -146,7 +146,7 @@ async def test_knowledge_only_exposes_knowledge_tools(security_config):
 
 
 async def test_assembly_only_exposes_assembly_tools(security_config):
-    """Assembly toolset has exactly 6 assembly-scoped tools."""
+    """Assembly toolset has exactly 8 assembly-scoped tools."""
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
     client = httpx.AsyncClient(transport=transport, base_url="https://test.local")
     toolset = AssemblyToolset(config=security_config, http_client=client)
@@ -154,6 +154,8 @@ async def test_assembly_only_exposes_assembly_tools(security_config):
     assert names == {
         "discover_components",
         "propose_cluster_hierarchy",
+        "find_terms",
+        "suggest_terms",
         "select_contextual_components",
         "estimate_assembly",
         "assemble_model",
@@ -259,7 +261,7 @@ async def test_no_tool_name_overlap():
     }
 
     # Verify expected counts (5+7+2+3+6+3+3+3 = 32 total)
-    assert len(all_toolsets["assembly"]) == 6
+    assert len(all_toolsets["assembly"]) == 8
     assert len(all_toolsets["catalog"]) == 7
     assert len(all_toolsets["distribution"]) == 2
     assert len(all_toolsets["generator"]) == 3

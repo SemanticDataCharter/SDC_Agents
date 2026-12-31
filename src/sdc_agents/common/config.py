@@ -191,6 +191,33 @@ class VocabularyConfig(BaseModel):
         return self
 
 
+class OntologySourceConfig(BaseModel):
+    """Which database and schema of the column map a datasource is."""
+
+    model_config = {"populate_by_name": True}
+
+    database: Optional[str] = None
+    schema_name: Optional[str] = Field(default=None, alias="schema")
+
+
+class OntologyConfig(BaseModel):
+    """Your own ontology, exported from OntoDraft. The files are read, never changed or sent."""
+
+    #: Turtle (.ttl) or N-Triples (.nt). The same ontology must be attached to the project in
+    #: SDCStudio, which refuses a link to a term it does not hold.
+    file: Optional[str] = None
+    #: The CSV file that says which term each database column means.
+    column_map: Optional[str] = None
+    #: By datasource name; needed only where a table name is not enough.
+    sources: Dict[str, OntologySourceConfig] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check(self) -> "OntologyConfig":
+        if self.column_map and not self.file:
+            raise ValueError("ontology.column_map needs ontology.file, which holds its terms")
+        return self
+
+
 class ModelConfig(BaseModel):
     """The model the optional runner (``sdc-agents run``) talks to: one OpenAI-compatible chat
     endpoint (Ollama, vLLM, NVIDIA NIM, LM Studio, a hosted provider). No toolset calls it."""
@@ -234,6 +261,7 @@ class SDCAgentsConfig(BaseModel):
     destinations: Dict[str, DestinationConfig] = Field(default_factory=dict)
     knowledge: KnowledgeConfig = Field(default_factory=KnowledgeConfig)
     vocabulary: VocabularyConfig = Field(default_factory=VocabularyConfig)
+    ontology: OntologyConfig = Field(default_factory=OntologyConfig)
     model: Optional[ModelConfig] = None
     runner: RunnerConfig = Field(default_factory=RunnerConfig)
 

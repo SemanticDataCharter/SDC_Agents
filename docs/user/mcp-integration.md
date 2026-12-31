@@ -232,8 +232,8 @@ When you connect an MCP server, the client sees only that agent's tools:
 | `sdc-validation` | `validate_instance`, `settle_instance`, `validate_batch` |
 | `sdc-distribution` | `bootstrap_triplestore`, `list_destinations` |
 | `sdc-knowledge` | `ingest_knowledge_source`, `query_knowledge`, `list_indexed_sources` |
-| `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` |
-| `sdc-vocabulary` | `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` |
+| `sdc-assembly` | `discover_components`, `propose_cluster_hierarchy`, `find_terms`, `suggest_terms`, `select_contextual_components`, `estimate_assembly`, `assemble_model`, `assembly_status` |
+| `sdc-vocabulary` (deprecated) | `vocabulary_refresh`, `vocabulary_list`, `vocabulary_include`, `vocabulary_check`, `vocabulary_export` |
 
 For full tool documentation, see the [Agent & Tool Reference](tool-reference.md).
 

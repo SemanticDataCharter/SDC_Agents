@@ -184,3 +184,12 @@ def test_validate_config_invalid_yaml(tmp_path):
     result = CliRunner().invoke(main, ["--config", str(bad), "validate-config"])
     assert result.exit_code == 1
     assert "Error" in result.output
+
+
+def test_the_vocabulary_commands_say_they_are_deprecated(tmp_path):
+    """On standard error, so that the JSON on standard output stays readable by a program."""
+    config = tmp_path / "sdc-agents.yaml"
+    config.write_text(f"cache:\n  root: {tmp_path / 'cache'}\naudit:\n  path: {tmp_path / 'a'}\n")
+    result = CliRunner().invoke(main, ["--config", str(config), "vocabulary", "list"])
+    assert "deprecated" in result.stderr and "registry.json" in result.stderr
+    assert "deprecated" not in result.stdout

@@ -130,13 +130,15 @@ def error_client():
     return httpx.AsyncClient(transport=transport, base_url="https://test.local")
 
 
-async def test_get_tools_returns_six(assembly_config, assembly_client):
-    """Assembly toolset exposes exactly 6 tools."""
+async def test_get_tools_returns_eight(assembly_config, assembly_client):
+    """Assembly toolset exposes exactly 8 tools."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
     tools = list(toolset.tool_methods())
-    assert len(tools) == 6
+    assert len(tools) == 8
     names = set(tools)
     assert names == {
+        "find_terms",
+        "suggest_terms",
         "discover_components",
         "propose_cluster_hierarchy",
         "select_contextual_components",
@@ -476,7 +478,7 @@ async def test_assemble_model_with_contextual(assembly_config):
 
 
 async def test_assemble_model_api_error(assembly_config, error_client):
-    """Assembly API error raises HTTPStatusError."""
+    """A refused request says what SDCStudio said."""
     toolset = AssemblyToolset(config=assembly_config, http_client=error_client)
 
     assembly_tree = {
@@ -485,7 +487,7 @@ async def test_assemble_model_api_error(assembly_config, error_client):
         "clusters": [],
     }
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(ValueError, match="Invalid component reference: clxyz_invalid"):
         await toolset.assemble_model(
             title="Bad Model",
             description="Should fail",
@@ -742,7 +744,7 @@ async def test_backward_compat_inferred_type(assembly_config, assembly_client, t
 
 
 async def test_mint_ref_carries_metadata(assembly_config, assembly_client):
-    """Unmatched columns pass description/units/enumeration to mint refs."""
+    """Unmatched columns pass description and units to mint refs."""
     toolset = AssemblyToolset(config=assembly_config, http_client=assembly_client)
 
     matches = [
@@ -769,7 +771,8 @@ async def test_mint_ref_carries_metadata(assembly_config, assembly_client):
     assert ref["data_type"] == "XdQuantity"
     assert ref["description"] == "Systolic Blood Pressure"
     assert ref["units"] == "mmHg"
-    assert ref["enumeration"] == {"1": "Acceptable", "2": "Questionable"}
+    # SDCStudio refuses a key it does not know, and took this one with the whole request.
+    assert "enumeration" not in ref
 
 
 # --- Catalog-first component discovery ---

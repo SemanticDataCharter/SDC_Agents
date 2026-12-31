@@ -139,6 +139,62 @@ A large draft takes many separate publishes, one for each new part, so build a d
 
 ---
 
+## Workflow 1c: Link New Components to Your Own Ontology
+
+When your organization has an ontology of its own, each new component can be linked to the term that says what it means. The database's structure still comes from Introspect; the terms come from OntoDraft.
+
+**Prerequisites:** as in Workflow 1, with SDCStudio 4.37.33 or later.
+
+### Step 1: Set up the ontology once
+
+1. In [OntoDraft](https://github.com/SemanticDataCharter/OntoDraft), make the ontology and export it as Turtle. If its terms came from NVIDIA Auto Ontology, download the column map too.
+2. In SDCStudio, upload the Turtle file and attach the ontology to your project.
+3. Name both files in the configuration:
+
+```yaml
+ontology:
+  file: "./shop.ttl"
+  column_map: "./shop-columns.csv"
+```
+
+When you change the ontology, export both files again and replace the one in SDCStudio too.
+
+### Step 2: Propose one table at a time
+
+```python
+found = await assembly.discover_components("warehouse", table="invoices")
+proposal = await assembly.propose_cluster_hierarchy(
+    "warehouse", found["matches"], unmatched_columns=found["unmatched"]
+)
+for row in proposal["linked"]:
+    print(row["column"], row["iri"], row["user_text"]["label"])
+```
+
+Look at `not_linked` and `reused_without_term` as well. A reused component keeps the links it was published with. To have your term instead, pass its match again without `ct_id`: that makes, and charges for, a new component.
+
+### Step 3: Find terms for the rest
+
+```python
+own = await assembly.find_terms("invoice")
+published = await assembly.suggest_terms("Invoice", "A request for payment", "Cluster")
+```
+
+Show the person what was found, and put the one they choose on the part:
+
+```python
+proposal["hierarchy"]["semantic_links"] = [
+    {"predicate": "skos:closeMatch", "iri": own["terms"][0]["iri"]}
+]
+```
+
+A part with no stated link is linked by SDCStudio's own search, as before.
+
+### Step 4: Estimate, confirm and build
+
+Go on as in Workflow 1 or [1b](#workflow-1b-build-a-draft-to-check-first). The estimate lists each new part's links with the term's label and definition. Show them to the person: publishing makes them permanent. If the estimate has `problems`, correct those first.
+
+---
+
 ## Workflow 2: Test a Published Model with Sample Records
 
 Generate a few XML records from sample rows and validate them against the published schema, to check that a model fits the data.
@@ -232,7 +288,7 @@ Output dir  : ./output
 Audit path  : .sdc-cache/audit.jsonl
 
 Toolsets (9), each served with 'sdc-agents serve <toolset>':
-  assembly         6 tools
+  assembly         8 tools
   catalog          7 tools
   distribution     2 tools
   generator        3 tools
