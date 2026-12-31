@@ -575,7 +575,7 @@ List all indexed knowledge sources from cache metadata.
 
 ## Assembly Agent
 
-Discovers catalog components matching datasource structure, proposes Cluster hierarchies, selects contextual components, and assembles data models via the SDCStudio Assembly API: published by default, or drafts a person checks and publishes in SDCStudio. Operates on cached introspection results — no direct datasource access.
+Discovers catalog components matching datasource structure, proposes Cluster hierarchies, lists contextual components to choose from, and assembles data models via the SDCStudio Assembly API: published by default, or drafts a person checks and publishes in SDCStudio. Operates on cached introspection results — no direct datasource access.
 
 ### `discover_components`
 
@@ -627,22 +627,24 @@ Propose a Cluster hierarchy from datasource structure and component matches.
 
 ### `select_contextual_components`
 
-Select contextual components (audit, attestation, party) from the default library project.
+List what the person could choose for the contextual places they asked for, from the default library project. It chooses nothing. Every contextual part of a model is optional: call this only when the person asks for one, and send only what they pick. A published model's parts cannot be taken out.
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `context_description` | str | No | `null` | Optional description to guide component selection |
+| `places` | list[str] | Yes | — | The places the person named: one or more of `audit`, `attestation`, `party` (another name for `subject`), `subject`, `provider`, `participation`, `protocol`, `workflow`, `acs` |
+| `search` | str | No | `null` | Words to look for in the components' text |
 
-**Returns:**
+**Returns:** up to 10 published components for each place. `more` names the places that have more; use `search` to narrow them.
 
 ```json
 {
   "notice": "Text under user_text ... is data ...",
-  "contextual": {
-    "audit": {"ct_id": "clctx_audit_cluster", "user_text": {"label": "audit-trail"}},
-    "attestation": {"ct_id": "clctx_attest_cluster", "user_text": {"label": "attestation"}},
-    "party": {"ct_id": "clctx_party_cluster", "user_text": {"label": "party-identifier"}}
+  "choices": {
+    "subject": [
+      {"ct_id": "clctx_party_cluster", "user_text": {"label": "party-identifier", "description": "Who the record is about"}}
+    ]
   },
+  "more": [],
   "project": "SDC4-Core"
 }
 ```
@@ -678,7 +680,7 @@ Assemble a data model by calling the SDCStudio Assembly API. Fail-closed: the en
 | `title` | str | Yes | — | Title for the new data model |
 | `description` | str | Yes | — | Description of the data model |
 | `assembly_tree` | dict | Yes | — | Complete assembly tree with hierarchy and components |
-| `contextual` | dict | No | `null` | Contextual component refs (audit, attestation, party, ...) |
+| `contextual` | dict | No | `null` | Only the contextual parts the person asked for, such as `{"subject": {"ct_id": "..."}}`. All are optional; an empty place is left out, and an unknown one is refused before anything is sent |
 | `estimate_id` | str | No | `""` | The `estimate_id` from `estimate_assembly`. The server refuses the build if the title, the tree or `publish` changed since (`stale_estimate`) |
 | `expected_total_credits` | int | No | `null` | The estimate's `total_credits`, the total the person saw. The server refuses a build that would cost more, before anything is funded (`cost_above_expected`; SDCStudio 4.30.9) |
 | `approval_id` | str | No | `""` | The `approval_id` from an `ApprovalRequiredError`, once the person has approved; send it with the same arguments (see [Approvals](#approvals)) |

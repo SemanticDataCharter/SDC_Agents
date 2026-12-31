@@ -1347,6 +1347,8 @@ async def propose_cluster_hierarchy(
 
 Select contextual components (audit, attestation, party) from the default library project.
 
+> Changed in 4.12.0: it lists choices for the places the person named and chooses nothing. See the [tool reference](../user/tool-reference.md#select_contextual_components).
+
 ```python
 async def select_contextual_components(
     context_description: str | None = None,
